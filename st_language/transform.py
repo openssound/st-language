@@ -830,3 +830,11 @@ def format_reference(reference: Reference, italian: bool = False) -> str:
             words = ",".join(_argument_text(a) for a in step.args)
             text += "(" + (",".join(_ITALIAN_WORDS.get(w, w) for w in words.split(",")) if italian else words) + ")"
     return text
+
+
+# ---------------------------------------------------------------------------
+# Nomi pubblici di quello che usa anche SoundText: non cambiano nome, parametri
+# e significato senza un nome nuovo. Quelli con il trattino basso restano per
+# le versioni di SoundText gia' pubblicate (vedi tests/test_public_names.py).
+# ---------------------------------------------------------------------------
+spell_in_key = _spell

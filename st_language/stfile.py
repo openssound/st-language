@@ -539,3 +539,22 @@ def _extract_box_blocks(lines: List[str], header_re=RE_BOX_HDR) -> List[Tuple[st
             flush()
     flush()
     return blocks
+
+
+# ---------------------------------------------------------------------------
+# Nomi pubblici di quello che usa anche SoundText: non cambiano nome, parametri
+# e significato senza un nome nuovo. Quelli con il trattino basso restano per
+# le versioni di SoundText gia' pubblicate (vedi tests/test_public_names.py).
+# ---------------------------------------------------------------------------
+TRACK_HEADER_PATTERNS = _TRACK_HDR_PATTERNS
+convert_pan_to_0_127 = _convert_pan_to_0_127
+convert_volume = _convert_volume
+extract_box_blocks = _extract_box_blocks
+extract_named_blocks = _extract_named_blocks
+notation_body_lines = _notation_body_lines
+pan_0_127_to_normalized = _pan_0_127_to_normalized
+parse_bar_value_list = _parse_bar_value_list
+parse_instrument_body = _parse_instrument_body
+parse_kv_body = _parse_kv_body
+parse_mixer_body = _parse_mixer_body
+parse_yes_no = _si

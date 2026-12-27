@@ -223,3 +223,11 @@ def declare_language_version(text: str) -> str:
                 lines[i] = "ST: %d.%d" % needed
             return "\n".join(lines)
     return ("ST: %d.%d\n" % needed) + text
+
+
+# ---------------------------------------------------------------------------
+# Nomi pubblici di quello che usa anche SoundText: non cambiano nome, parametri
+# e significato senza un nome nuovo. Quelli con il trattino basso restano per
+# le versioni di SoundText gia' pubblicate (vedi tests/test_public_names.py).
+# ---------------------------------------------------------------------------
+plain_tokens = _plain_tokens

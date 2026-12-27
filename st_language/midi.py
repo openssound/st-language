@@ -566,3 +566,13 @@ def song_to_midi(song, path: str, only_audible: bool = True, midi_dir: Optional[
     Con only_audible si rispettano Mute e Solo."""
     write_smf(path, song_midi_tracks(song, only_audible, midi_dir)[0])
     return path
+
+
+# ---------------------------------------------------------------------------
+# Nomi pubblici di quello che usa anche SoundText: non cambiano nome, parametri
+# e significato senza un nome nuovo. Quelli con il trattino basso restano per
+# le versioni di SoundText gia' pubblicate (vedi tests/test_public_names.py).
+# ---------------------------------------------------------------------------
+ARTICULATION_DURATION_FACTOR = _ARTICULATION_DURATION_FACTOR
+apply_articulation = _apply_articulation
+assign_channels = _assign_channels

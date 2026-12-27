@@ -1567,6 +1567,10 @@ version if it gives the same result for every case.
 
 ## Appendix A: changes
 
+**After 2.14.1** (not yet released) — library only, the language is
+unchanged: public names for the functions that SoundText uses (the old ones
+still work), and `musicxml.set_swing_changes`.
+
 **2.14.1** — library only, the language is unchanged: with 2.14.0 the
 versions of SoundText that replace an internal function of the library could
 not open songs from before 2.12 that use patterns.

@@ -614,3 +614,12 @@ def text_to_song(text: str, name: str = "ST", instrument: str = "Piano") -> Song
     if not song.tracks:
         song = song_from_notation(text, instrument=instrument, name=name)
     return song
+
+
+# ---------------------------------------------------------------------------
+# Nomi pubblici di quello che usa anche SoundText: non cambiano nome, parametri
+# e significato senza un nome nuovo. Quelli con il trattino basso restano per
+# le versioni di SoundText gia' pubblicate (vedi tests/test_public_names.py).
+# ---------------------------------------------------------------------------
+DEFAULT_STATE_PREFIX = _DEFAULT_STATE_PREFIX
+FILL_GRID_TOKEN = _FILL_GRID_TOKEN

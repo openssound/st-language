@@ -3072,3 +3072,15 @@ def bar_issues_summary(issues: List[BarIssue]) -> str:
     if len(issues) == 1:
         return tr("⚠  Avviso: {msg}", msg=issues[0].message)
     return tr("⚠  Avviso: {msg} (e altri {n})", msg=issues[0].message, n=len(issues) - 1)
+
+
+# ---------------------------------------------------------------------------
+# Nomi pubblici di quello che usa anche SoundText: non cambiano nome, parametri
+# e significato senza un nome nuovo. Quelli con il trattino basso restano per
+# le versioni di SoundText gia' pubblicate (vedi tests/test_public_names.py).
+# ---------------------------------------------------------------------------
+NOTE_VALUE_NAMES = _NOTE_VALUES
+parse_tokens_exact = _parse_tokens_exact
+sings = _sings
+tokenize_spans_raw = _tokenize_spans_raw
+transpose_key_name = _transpose_key_name

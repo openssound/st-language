@@ -576,6 +576,17 @@ def _swing_changes(items: List[_Item]) -> List[Tuple[Fraction, str]]:
     return out
 
 
+_swing_marks = None
+
+
+def set_swing_changes(fn) -> None:
+    """Chi decide dove la partitura scrive "Swing" e "Straight": fn(note) ->
+    [(istante, parola)], come swing_changes, che resta la regola di base
+    (None per tornarci)."""
+    global _swing_marks
+    _swing_marks = fn
+
+
 def _monophonic(items: List[_Item]) -> List[_Item]:
     """Una voce per pentagramma: un attacco che arriva prima della fine del
     precedente lo accorcia (come fa il MIDI con due note uguali)."""
@@ -1147,7 +1158,7 @@ def project_to_musicxml(project: "Song", only_audible: bool = True,
             for t, mark in _dynamic_changes(_monophonic([i for i in items if i.voice == first_voice])):
                 directions.append(_Direction(t, _direction_xml(
                     f"<dynamics><{mark}/></dynamics>", 1, placement="below")))
-            for t, words in _swing_changes([i for i in items if i.voice == first_voice]):
+            for t, words in (_swing_marks or _swing_changes)([i for i in items if i.voice == first_voice]):
                 directions.append(_Direction(t, _direction_xml(f"<words>{words}</words>", 1)))
         for t, words in _track_texts(events_by_track[id(track)], grid):
             directions.append(_Direction(t, _direction_xml(f"<words>{escape(words)}</words>", 1)))
@@ -1238,3 +1249,11 @@ def export_project_to_musicxml(project: "Song", path: str, only_audible: bool = 
     with open(path, "w", encoding="utf-8") as f:
         f.write(project_to_musicxml(project, only_audible=only_audible, tracks=tracks, midi_dir=midi_dir))
     return path
+
+
+# ---------------------------------------------------------------------------
+# Nomi pubblici di quello che usa anche SoundText: non cambiano nome, parametri
+# e significato senza un nome nuovo. Quelli con il trattino basso restano per
+# le versioni di SoundText gia' pubblicate (vedi tests/test_public_names.py).
+# ---------------------------------------------------------------------------
+swing_changes = _swing_changes

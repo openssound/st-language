@@ -94,6 +94,10 @@ jobs:
           python -m pip install dist/*.whl
           python docs/spec/conformance/run_installed.py
 
+  # l'ultima versione di SoundText deve funzionare con questa libreria
+  soundtext:
+    uses: ./.github/workflows/soundtext.yml
+
   publish-testpypi:
     name: pubblica su TestPyPI
     needs: test
@@ -116,7 +120,7 @@ jobs:
 
   publish-pypi:
     name: pubblica su PyPI
-    needs: test
+    needs: [test, soundtext]
     if: startsWith(github.ref, 'refs/tags/st-language-v') || (github.event_name == 'workflow_dispatch' && inputs.target == 'pypi')
     runs-on: ubuntu-24.04
     environment: pypi
