@@ -27,6 +27,7 @@ from .instruments import (DEFAULT_INSTRUMENTS, PERCUSSION_MAP, InstrumentProfile
 from .notation import MAX_EXPANSION, NotationError, parse_track_text
 
 BARS_PER_LINE = 4
+CHORDS_TRACK_NAME = "Accordi"
 DYNAMICS = {"pppp": 10, "ppp": 23, "pp": 36, "p": 49, "mp": 62, "mf": 75, "f": 88, "ff": 101, "fff": 114,
             "ffff": 127}
 _DYNAMIC_NAMES = {value: name for name, value in DYNAMICS.items()}
@@ -67,6 +68,7 @@ class Note:
     duration: Fraction                                              # 0 per gli abbellimenti
     pitches: List[Tuple[str, int]] = field(default_factory=list)    # [("c#", 4)], suoni reali
     drums: List[str] = field(default_factory=list)
+    chord: str = ""                                                 # un accordo scritto con la sigla ("Am7/G")
     grace: str = ""                                                 # "g" o "G"
     tie: bool = False                                               # legata alla successiva
     tied: List[int] = field(default_factory=list)                   # se 'tie' vale solo per queste altezze (MIDI)
@@ -83,7 +85,7 @@ class Note:
 
     @property
     def sounding(self) -> bool:
-        return bool(self.pitches or self.drums)
+        return bool(self.pitches or self.drums or self.chord)
 
     def midi(self) -> List[int]:
         return sorted(pitch_to_midi(name, octave) for name, octave in self.pitches)
@@ -94,6 +96,7 @@ class Bar:
     """Una battuta di una parte, come e' stampata."""
     lanes: Dict[str, List[Note]] = field(default_factory=dict)
     tokens: List[Tuple[Fraction, str]] = field(default_factory=list)      # testi e sigle: (istante, token)
+    chords: List[Tuple[Fraction, str]] = field(default_factory=list)      # (istante, "Am7", o "" se tace)
     dynamics: List[Tuple[Fraction, int]] = field(default_factory=list)    # (istante, velocity)
     wedges: List[Tuple[Fraction, str]] = field(default_factory=list)      # (istante, "<" ">" o "stop")
 
@@ -797,7 +800,7 @@ class _PartWriter:
         if not note.sounding:
             out.append(prefix + "r" + "".join("$" + m for m in note.marks if m == "fermata"))
             return " ".join(out + self._after(note, state))
-        names = [name + (f"*{octave}" if octave != self.instrument.default_octave else "")
+        names = [note.chord] if note.chord else [name + (f"*{octave}" if octave != self.instrument.default_octave else "")
                  for name, octave in dict.fromkeys(note.pitches)] + list(dict.fromkeys(note.drums))
         body = names[0] if len(names) == 1 else "[" + " ".join(names) + "]"
         body = prefix + body
@@ -1222,20 +1225,57 @@ def _sound(text: str, instrument: InstrumentProfile) -> list:
     """Quello che un testo suona, per confrontare due forme."""
     out = []
     for ev in parse_track_text(text, {}, default_octave=instrument.default_octave):
-        if ev.kind in ("note", "block", "percussion"):
-            what = ((ev.letter, ev.octave) if ev.kind == "note" else ev.name if ev.kind == "percussion"
+        if ev.kind in ("note", "block", "percussion", "chord"):
+            what = ((ev.letter, ev.octave) if ev.kind == "note" else (ev.symbol, ev.bass) if ev.kind == "chord" else ev.name if ev.kind == "percussion"
                     else tuple((i.get("letter"), i.get("octave"), i.get("name")) for i in ev.items))
             out.append((round(ev.start, 6), round(ev.duration, 6), ev.voice, ev.grace or "", what))
     return sorted(out, key=repr)
 
 
-def score_to_text(score: Score) -> str:
-    """Il brano .st di una partitura; ScoreImportError se non c'e' musica."""
+def _chord_part(score: Score) -> Optional[ScorePart]:
+    """La parte che suona le sigle degli accordi, None se non ce ne sono:
+    ogni accordo dura fino alla sigla dopo e si ribatte a ogni battuta, cosi'
+    ritornelli e salti valgono anche per lei."""
+    part = ScorePart(CHORDS_TRACK_NAME)
+    current = ""
+    for k, frame in enumerate(score.frames):
+        # la stessa sigla puo' stare in piu' parti: vale la prima
+        found: Dict[Fraction, str] = {}
+        for source in score.parts:
+            for moment, symbol in source.bars[k].chords:
+                found.setdefault(moment, symbol)
+        changes = sorted(found.items())
+        lane: List[Note] = []
+        start = Fraction(0)
+        for moment, symbol in [c for c in changes if c[0] < frame.length] + [(frame.length, "")]:
+            if moment > start and current:
+                lane.append(Note(start, moment - start, chord=current))
+            start = max(start, moment)
+            if moment < frame.length:
+                current = symbol
+        for moment, symbol in changes:
+            if moment >= frame.length:               # scritta sulla stanghetta: vale dalla battuta dopo
+                current = symbol
+        part.bars.append(Bar(lanes={"1": lane}))
+    return part if any(lane for bar in part.bars for lane in bar.lanes.values()) else None
+
+
+def score_to_text(score: Score, chord_track: bool = False) -> str:
+    """Il brano .st di una partitura; ScoreImportError se non c'e' musica.
+    Con chord_track le sigle degli accordi suonano anche, in una traccia in
+    piu', muta se la partitura ha gia' altre parti che suonano l'armonia."""
     if not score.parts or not score.frames:
         raise ScoreImportError(tr("La partitura non ha note"))
     for part in score.parts:
         while len(part.bars) < len(score.frames):
             part.bars.append(Bar())
+    chords = _chord_part(score) if chord_track else None
+    if chord_track and chords is None:
+        score.notes.add(tr("la partitura non ha sigle di accordi: nessuna traccia degli accordi"))
+    muted = chords is not None and sum(
+        any(n.pitches for bar in p.bars for lane in bar.lanes.values() for n in lane) for p in score.parts) > 1
+    if chords is not None:
+        score = replace(score, parts=score.parts + [chords])
     form = _Form(score)
     instruments, blocks = _instruments(score.parts)
     bodies = {}
@@ -1259,7 +1299,8 @@ def score_to_text(score: Score) -> str:
     return "\n".join(_header(score, form.timeline, form.order) + [
         block + "\n" for block in blocks] + [
         f"Traccia {name} [{token}]:\n" + "\n".join("  " + line for line in text.split("\n")) + "\n"
-        for name, (token, _profile), text in zip(_track_names(score.parts), instruments, texts)])
+        for name, (token, _profile), text in zip(_track_names(score.parts), instruments, texts)] + (
+        [f"Mixer {_track_names(score.parts)[-1]}:\n  mute=si\n"] if muted else []))
 
 
 def _merge(into: Notes, other: Notes) -> None:

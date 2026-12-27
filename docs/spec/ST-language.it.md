@@ -1633,9 +1633,11 @@ caso.
 
 ## Appendice A: modifiche
 
-**Dopo la 2.14.1** (non ancora pubblicata) — solo la libreria, il linguaggio
+**2.14.2** — solo la libreria, il linguaggio
 non cambia: nomi pubblici per le funzioni che usa SoundText (quelli vecchi
-funzionano ancora), e `musicxml.set_swing_changes`.
+funzionano ancora), e `musicxml.set_swing_changes`; importando una partitura
+si puo' aggiungere una traccia che suona le sigle degli accordi
+(`import --chords`, `chord_track=True`).
 
 **2.14.1** — solo la libreria, il linguaggio non cambia: con la 2.14.0 le
 versioni di SoundText che sostituiscono una funzione interna della libreria

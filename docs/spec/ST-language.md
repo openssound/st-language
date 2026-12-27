@@ -1567,9 +1567,10 @@ version if it gives the same result for every case.
 
 ## Appendix A: changes
 
-**After 2.14.1** (not yet released) — library only, the language is
+**2.14.2** — library only, the language is
 unchanged: public names for the functions that SoundText uses (the old ones
-still work), and `musicxml.set_swing_changes`.
+still work), and `musicxml.set_swing_changes`; importing a score can add a
+track that plays its chord symbols (`import --chords`, `chord_track=True`).
 
 **2.14.1** — library only, the language is unchanged: with 2.14.0 the
 versions of SoundText that replace an internal function of the library could

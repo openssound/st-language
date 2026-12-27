@@ -243,5 +243,7 @@
  "macro (m:): ignorate": "macros (m:): ignored",
  "per 'import' da ABC: il numero X: del brano (altrimenti tutti)": "for 'import' from ABC: the X: number of the tune (otherwise all)",
  "Il file ha {n} brani: con -o serve --tune": "The file has {n} tunes: with -o, --tune is needed",
- "{path} esiste gia': scegli il file di uscita con -o": "{path} already exists: choose the output file with -o"
+ "{path} esiste gia': scegli il file di uscita con -o": "{path} already exists: choose the output file with -o",
+ "la partitura non ha sigle di accordi: nessuna traccia degli accordi": "the score has no chord symbols: no chord track",
+ "per 'import': una traccia che suona le sigle degli accordi": "for 'import': a track that plays the chord symbols"
 }

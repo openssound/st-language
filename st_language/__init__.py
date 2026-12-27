@@ -40,7 +40,7 @@ from .accidentals import (  # noqa: F401
 from .scoretext import ScoreImportError  # noqa: F401
 from .instruments import PERCUSSION_ALIASES, percussion_name, percussion_short_name  # noqa: F401
 
-__version__ = "2.14.1"
+__version__ = "2.14.2"
 
 __all__ = [
     "BarIssue", "Clip", "Event", "Meter", "NotationError", "Part", "Pattern", "Song", "check", "check_bar_lines",
@@ -99,33 +99,35 @@ def _imported(path: str, text: str, messages: list) -> Song:
     return song
 
 
-def from_musicxml(path: str) -> Song:
+def from_musicxml(path: str, chord_track: bool = False) -> Song:
     """Il brano di un file MusicXML (.musicxml, .xml o .mxl compresso). Quello
     che ST-language non sa scrivere e' in song.file_warnings; ScoreImportError
-    (un ValueError) se il file non e' valido."""
+    (un ValueError) se il file non e' valido. Con chord_track le sigle degli
+    accordi suonano, nella traccia "Accordi" (muta se la partitura ha gia'
+    piu' parti)."""
     from .musicxml_import import musicxml_to_text
     with open(path, "rb") as f:
-        return _imported(path, *musicxml_to_text(f.read()))
+        return _imported(path, *musicxml_to_text(f.read(), chord_track))
 
 
-def from_abc(path: str, tune=None) -> Song:
+def from_abc(path: str, tune=None, chord_track: bool = False) -> Song:
     """Il brano ABC col numero X: 'tune' (il primo, se manca) di un file.
-    Avvisi ed errori come from_musicxml."""
+    Avvisi, errori e chord_track come from_musicxml."""
     from .abc_import import abc_to_text
     with open(path, "rb") as f:
-        return _imported(path, *abc_to_text(f.read(), tune))
+        return _imported(path, *abc_to_text(f.read(), tune, chord_track))
 
 
-def musicxml_to_text(data) -> tuple:
+def musicxml_to_text(data, chord_track: bool = False) -> tuple:
     """(testo .st, avvisi) dal contenuto di un file MusicXML, byte o testo."""
     from .musicxml_import import musicxml_to_text as convert
-    return convert(data)
+    return convert(data, chord_track)
 
 
-def abc_to_text(data, tune=None) -> tuple:
+def abc_to_text(data, tune=None, chord_track: bool = False) -> tuple:
     """(testo .st, avvisi) dal contenuto di un file ABC, byte o testo."""
     from .abc_import import abc_to_text as convert
-    return convert(data, tune)
+    return convert(data, tune, chord_track)
 
 
 def to_abc(song: Song, path: str, only_audible: bool = True) -> str:

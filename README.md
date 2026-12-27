@@ -56,6 +56,7 @@ st-language musicxml song.st       # -> song.musicxml
 st-language abc song.st            # -> song.abc (ABC 2.1)
 st-language import song.musicxml   # MusicXML (.musicxml, .xml, .mxl) -> song.st
 st-language import tunes.abc       # ABC -> one .st per tune (--tune 5 for one only)
+st-language import lead.abc --chords   # plus a track that plays the chord symbols
 st-language mtxt song.st           # -> song.mtxt (MTXT 1.0, one event per line)
 st-language mtxt take.mtxt         # MTXT -> take.mid
 st-language upgrade song.st        # a file from before 2.12 -> 2.12, same sound (keeps song.st.bak)

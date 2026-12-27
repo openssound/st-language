@@ -130,6 +130,8 @@ def main(argv: Optional[List[str]] = None, command: Optional[str] = None) -> int
     parser.add_argument("--style", choices=["symbols", "ascii"], default="symbols",
                         help=tr("per 'accidentals': ♭ ♯ (symbols) o b # (ascii)"))
     parser.add_argument("--tune", help=tr("per 'import' da ABC: il numero X: del brano (altrimenti tutti)"))
+    parser.add_argument("--chords", action="store_true",
+                        help=tr("per 'import': una traccia che suona le sigle degli accordi"))
     parser.add_argument("--all-tracks", action="store_true", help=tr("esporta anche le tracce in Mute"))
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(argv)
@@ -146,7 +148,7 @@ def main(argv: Optional[List[str]] = None, command: Optional[str] = None) -> int
             status = max(status, _upgrade(source, args.output))
             continue
         if command == "import":
-            status = max(status, _import(source, args.output, args.tune))
+            status = max(status, _import(source, args.output, args.tune, args.chords))
             continue
         if command == "accidentals":
             status = max(status, _accidentals(source, args.output, args.style))
@@ -282,7 +284,7 @@ def _accidentals(source: str, out: Optional[str], style: str) -> int:
     return 0
 
 
-def _import(source: str, out: Optional[str], tune: Optional[str]) -> int:
+def _import(source: str, out: Optional[str], tune: Optional[str], chords: bool = False) -> int:
     """st-language import file: una partitura MusicXML o ABC come .st, con gli
     avvisi su cio' che non si puo' scrivere. Un file ABC con piu' brani da' un .st
     per ciascuno (nome-NUMERO.st). Senza -o non riscrive un file che c'e' gia'."""
@@ -300,7 +302,7 @@ def _import(source: str, out: Optional[str], tune: Optional[str]) -> int:
         # si riconosce dal contenuto: un archivio, un documento XML (anche UTF-16), o testo ABC
         is_xml = data.startswith((b"PK\x03\x04", b"\xff\xfe", b"\xfe\xff")) or data[:300].lstrip(b"\xef\xbb\xbf \t\r\n")[:1] == b"<"
         if is_xml:
-            jobs = [("", lambda: musicxml_to_text(data))]
+            jobs = [("", lambda: musicxml_to_text(data, chords))]
         else:
             tunes = [(number, lines) for number, lines in read_tunes(data) if tune is None or number == tune]
             if not tunes:
@@ -311,7 +313,7 @@ def _import(source: str, out: Optional[str], tune: Optional[str]) -> int:
             for number, _lines in tunes:
                 suffix = "-" + (re.sub(r"[^\w-]+", "_", number) or "1") if len(tunes) > 1 else ""
                 suffixes.append(suffix if suffix not in suffixes else f"{suffix}-{len(suffixes) + 1}")
-            jobs = [(suffix, lambda lines=lines: tune_to_text(lines)) for suffix, (_n, lines) in zip(suffixes, tunes)]
+            jobs = [(suffix, lambda lines=lines: tune_to_text(lines, chords)) for suffix, (_n, lines) in zip(suffixes, tunes)]
     except OSError as e:
         print(f"{source}: {e}", file=sys.stderr)
         return 2

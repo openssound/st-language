@@ -243,5 +243,7 @@
  "macro (m:): ignorate": "macros (m:) : ignorées",
  "per 'import' da ABC: il numero X: del brano (altrimenti tutti)": "pour 'import' depuis ABC : le numéro X: du morceau (sinon tous)",
  "Il file ha {n} brani: con -o serve --tune": "Le fichier a {n} morceaux : avec -o il faut --tune",
- "{path} esiste gia': scegli il file di uscita con -o": "{path} existe déjà : choisissez le fichier de sortie avec -o"
+ "{path} esiste gia': scegli il file di uscita con -o": "{path} existe déjà : choisissez le fichier de sortie avec -o",
+ "la partitura non ha sigle di accordi: nessuna traccia degli accordi": "la partition n'a pas de symboles d'accords : pas de piste d'accords",
+ "per 'import': una traccia che suona le sigle degli accordi": "pour 'import' : une piste qui joue les symboles d'accords"
 }

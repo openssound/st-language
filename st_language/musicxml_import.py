@@ -513,6 +513,7 @@ class _PartReader:
         value, text = (kind.text or "").strip(), kind.get("text")
         if value == "none":
             self.bar.tokens.append((moment, '$"N.C."'))
+            self.bar.chords.append((moment, ""))
             return
         degrees = []
         for degree in harmony.findall("degree"):
@@ -534,6 +535,9 @@ class _PartReader:
         if token is None:
             self._warn(tr("sigle che ST-language non conosce: scritte come testo"))
             token = text_token(root + (text or value) + ("/" + bass if bass else ""))
+            self.bar.chords.append((moment, ""))
+        else:
+            self.bar.chords.append((moment, token[1:]))
         if token:
             self.bar.tokens.append((moment, token))
 
@@ -583,9 +587,10 @@ def read_score(data: Union[bytes, str]) -> Score:
     return score
 
 
-def musicxml_to_text(data: Union[bytes, str]) -> Tuple[str, List[str]]:
+def musicxml_to_text(data: Union[bytes, str], chord_track: bool = False) -> Tuple[str, List[str]]:
     """(brano .st, avvisi) di una partitura MusicXML: il contenuto del file,
-    come byte (anche un .mxl) o testo. ScoreImportError se non e' valida."""
+    come byte (anche un .mxl) o testo. ScoreImportError se non e' valida.
+    'chord_track': una traccia che suona le sigle (vedi score_to_text)."""
     score = read_score(data)
-    text = score_to_text(score)
+    text = score_to_text(score, chord_track)
     return text, score.notes.messages()

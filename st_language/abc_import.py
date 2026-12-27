@@ -575,6 +575,9 @@ class _TuneReader:
         text = _plain(text)
         if text[:1] in ("^", "_", "<", ">", "@"):
             token = text_token(re.sub(r"^@[-\d.,\s]*", "@", text)[1:])
+        elif text.strip().upper().replace(".", "") == "NC":
+            token = text_token(text)
+            voice.current.bar.chords.append((voice.position, ""))
         else:
             found = _RE_CHORD.match(re.sub(r"\([A-G].*\)$", "", text.strip()))
             token = None
@@ -585,7 +588,10 @@ class _TuneReader:
             if token is None:
                 if found:
                     self._warn(tr("sigle che ST-language non conosce: scritte come testo"))
+                    voice.current.bar.chords.append((voice.position, ""))
                 token = text_token(text)
+            else:
+                voice.current.bar.chords.append((voice.position, token[1:]))
         if token:
             voice.current.bar.tokens.append((voice.position, token))
 
@@ -721,6 +727,7 @@ class _TuneReader:
                 source = voice.bars[k].bar
                 bar.lanes.update({f"{number}/{lane}": notes for lane, notes in source.lanes.items()})
                 bar.tokens += source.tokens
+                bar.chords += source.chords
                 bar.dynamics += source.dynamics
                 bar.wedges += source.wedges
             part.bars.append(bar)
@@ -763,18 +770,20 @@ def read_tunes(data: Union[bytes, str]) -> List[Tuple[str, List[str]]]:
     return tunes
 
 
-def tune_to_text(lines: List[str]) -> Tuple[str, List[str]]:
-    """(brano .st, avvisi) di un brano di read_tunes."""
+def tune_to_text(lines: List[str], chord_track: bool = False) -> Tuple[str, List[str]]:
+    """(brano .st, avvisi) di un brano di read_tunes. 'chord_track': una
+    traccia che suona le sigle degli accordi (vedi score_to_text)."""
     score = _TuneReader(lines).score
-    text = score_to_text(score)
+    text = score_to_text(score, chord_track)
     return text, score.notes.messages()
 
 
-def abc_to_text(data: Union[bytes, str], tune: Optional[Union[str, int]] = None) -> Tuple[str, List[str]]:
+def abc_to_text(data: Union[bytes, str], tune: Optional[Union[str, int]] = None,
+                chord_track: bool = False) -> Tuple[str, List[str]]:
     """(brano .st, avvisi) di un brano ABC: quello col numero X: 'tune', o il
     primo del file. ScoreImportError se il file non e' valido."""
     tunes = read_tunes(data)
     lines = next((lines for number, lines in tunes if tune is None or number == str(tune)), None)
     if lines is None:
         raise ScoreImportError(tr("Il file non ha il brano X:{number}", number=tune))
-    return tune_to_text(lines)
+    return tune_to_text(lines, chord_track)

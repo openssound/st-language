@@ -8,6 +8,7 @@
 #     st-language check brano.st
 #
 # Come si pubblica una versione: .github/workflows/publish-pypi.yml (tag st-language-vX.Y.Z).
+# Il numero si cambia in tutti i file con .github/scripts/set_version.py X.Y.Z.
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -15,7 +16,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "st-language"
-version = "2.14.1"
+version = "2.14.2"
 description = "ST-language: text music notation (notes, chords, drums, voices, lyrics) with MIDI, MusicXML, ABC and MTXT export"
 readme = "README.md"
 requires-python = ">=3.9"
