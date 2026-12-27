@@ -1567,8 +1567,16 @@ version if it gives the same result for every case.
 
 ## Appendix A: changes
 
-**After 2.13** (not yet released) — corrections, the language is unchanged:
+**After 2.13** (not yet released) — corrections and import, the language is
+unchanged:
 
+- MusicXML (`.musicxml`, `.xml`, `.mxl`) and ABC scores can be imported:
+  `st-language import`, `from_musicxml`, `from_abc`, `musicxml_to_text`,
+  `abc_to_text`. Repeats, endings and jumps become the signs of the
+  language, or the music is written out in full when the signs cannot say
+  the same; whatever cannot be written gives a warning;
+- ABC export: a section played more than twice says how many times
+  (`|:: ... ::|`), it no longer becomes a plain repeat;
 - tracks with the same name are all exported (before, the last one took
   the place of the others), with a warning;
 - a drum name on a track that is not a drum track no longer stops the

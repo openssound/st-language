@@ -54,6 +54,8 @@ st-language check song.st          # syntax errors and warnings (bar checks, lyr
 st-language midi song.st -o song.mid
 st-language musicxml song.st       # -> song.musicxml
 st-language abc song.st            # -> song.abc (ABC 2.1)
+st-language import song.musicxml   # MusicXML (.musicxml, .xml, .mxl) -> song.st
+st-language import tunes.abc       # ABC -> one .st per tune (--tune 5 for one only)
 st-language mtxt song.st           # -> song.mtxt (MTXT 1.0, one event per line)
 st-language mtxt take.mtxt         # MTXT -> take.mid
 st-language upgrade song.st        # a file from before 2.12 -> 2.12, same sound (keeps song.st.bak)
@@ -83,7 +85,13 @@ song.add_pattern("Riff", "8: c d e g")
 st.to_midi(song, "demo.mid")
 st.to_musicxml(song, "demo.musicxml")
 st.to_abc(song, "demo.abc")
+
+song = st.from_musicxml("score.mxl")             # also st.from_abc("tunes.abc", tune=5)
+text, warnings = st.musicxml_to_text(data)       # the .st text; st.abc_to_text for ABC
 ```
+
+The import never overwrites a `.st` file unless you name it with `-o`, and says
+what the language cannot write (glissandos, quarter tones, cue notes...).
 
 ## Specification
 
@@ -102,7 +110,7 @@ GPL-3.0-or-later, © 2026 Sergio Scolaro. The MTXT-derived voice-name table is M
 
 *In italiano:* ST-language e' la notazione musicale testuale di
 SoundText come libreria Python autonoma, senza dipendenze, con i comandi
-`st-language check | midi | musicxml | abc | mtxt | events | upgrade` (e le scorciatoie
+`st-language check | midi | musicxml | abc | mtxt | events | upgrade | import` (e le scorciatoie
 `stcheck`, `st2mid`, `st2musicxml`, `st2abc`, `st2mtxt`). Si installa con
 `pip install st-language`. La specifica, anche in italiano, e' in
 `docs/spec/` del repository.

@@ -206,6 +206,13 @@ def _measure_text(entries: List[_Entry], voice: _Voice, signature) -> Tuple[str,
     return "".join(parts).rstrip(), syllables
 
 
+def _repeat_colons(layout, first: int) -> str:
+    """I due punti che aprono il ritornello della battuta 'first': uno, o uno
+    in piu' per ogni volta oltre la seconda (ABC 2.1: '|:: ... ::|' = tre volte)."""
+    times = next((marks.backward for _index, marks in layout[first:] if marks.backward), 2)
+    return ":" * max(1, times - 1)
+
+
 def project_to_abc(project: "Song", only_audible: bool = True,
                    tracks: Optional[List["Part"]] = None, midi_dir: Optional[str] = None) -> str:
     """Il progetto come brano ABC (X:1), una voce per pentagramma."""
@@ -338,13 +345,15 @@ def project_to_abc(project: "Song", only_audible: bool = True,
             if marks.ending_start:
                 text = f"[{marks.ending_start} " + text
             if number == 1 and marks.forward:
-                text = "|: " + text
+                text = "|" + _repeat_colons(layout, 0) + " " + text
             last = number == len(layout)
             following = layout[number][1] if not last else None
+            opening = "|" + _repeat_colons(layout, number) if following is not None and following.forward else ""
             if marks.backward:
-                bar = "::" if following is not None and following.forward else ":|"
-            elif following is not None and following.forward:
-                bar = "|:"
+                closing = ":" * max(1, marks.backward - 1) + "|"
+                bar = "::" if (closing, opening) == (":|", "|:") else closing + opening[1:]
+            elif opening:
+                bar = opening
             else:
                 bar = "|]" if last else "|"
             line.append(text + " " + bar)

@@ -1633,9 +1633,16 @@ caso.
 
 ## Appendice A: modifiche
 
-**Dopo la 2.13** (non ancora pubblicata) — correzioni, il linguaggio non
-cambia:
+**Dopo la 2.13** (non ancora pubblicata) — correzioni e importazione, il
+linguaggio non cambia:
 
+- si importano le partiture MusicXML (`.musicxml`, `.xml`, `.mxl`) e ABC:
+  `st-language import`, `from_musicxml`, `from_abc`, `musicxml_to_text`,
+  `abc_to_text`. Ritornelli, finali e salti diventano i segni del
+  linguaggio, o la musica si scrive per esteso quando i segni non possono
+  dire lo stesso; cio' che non si puo' scrivere da' un avviso;
+- esportazione ABC: una sezione suonata piu' di due volte dice quante
+  (`|:: ... ::|`), non diventa piu' un ritornello semplice;
 - le tracce con lo stesso nome si esportano tutte (prima l'ultima prendeva
   il posto delle altre), con un avviso;
 - un nome di percussione su una traccia che non e' di batteria non ferma

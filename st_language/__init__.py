@@ -12,15 +12,17 @@ Python autonoma (nessuna dipendenza esterna, Python 3.8+).
     st.to_midi(song, "brano.mid")
     st.to_musicxml(song, "brano.musicxml")
     st.to_abc(song, "brano.abc")
+    song = st.from_musicxml("brano.musicxml")          # anche .mxl; st.from_abc("brano.abc")
     st.to_mtxt(song, "brano.mtxt")                    # MTXT 1.0, un evento per riga
     st.mtxt_to_midi(open("take.mtxt").read(), "take.mid")
 
 La specifica del linguaggio e del formato .st e' in docs/spec/ del
 repository di SoundText; i comandi da terminale sono 'st-language'
-(check, midi, musicxml, abc, mtxt, events, upgrade), 'stcheck', 'st2mid', 'st2musicxml',
+(check, midi, musicxml, abc, mtxt, events, upgrade, import), 'stcheck', 'st2mid', 'st2musicxml',
 'st2abc', 'st2mtxt'.
 """
 
+import os
 from typing import Dict, List, Optional, Tuple
 
 from ._i18n import language, set_language, set_translator  # noqa: F401
@@ -35,6 +37,7 @@ from .notation import find_references  # noqa: F401
 from .accidentals import (  # noqa: F401
     declare_language_version, language_version, normalize_accidentals, normalize_track_text,
 )
+from .scoretext import ScoreImportError  # noqa: F401
 from .instruments import PERCUSSION_ALIASES, percussion_name, percussion_short_name  # noqa: F401
 
 __version__ = "2.13.0"
@@ -46,7 +49,7 @@ __all__ = [
     "to_midi", "to_musicxml", "to_mtxt", "tokenize", "transpose_tokens", "upgrade_song_text", "validate",
     "expand_to_text", "events_to_text", "find_references",
     "validate_track_text", "normalize_accidentals", "normalize_track_text", "language_version",
-    "declare_language_version",
+    "declare_language_version", "ScoreImportError", "abc_to_text", "from_abc", "from_musicxml", "musicxml_to_text",
     "PERCUSSION_ALIASES", "percussion_name", "percussion_short_name",
 ]
 
@@ -88,6 +91,41 @@ def to_midi(song: Song, path: str, only_audible: bool = True) -> str:
 def to_musicxml(song: Song, path: str, only_audible: bool = True) -> str:
     from .musicxml import export_project_to_musicxml
     return export_project_to_musicxml(song, path, only_audible=only_audible)
+
+
+def _imported(path: str, text: str, messages: list) -> Song:
+    song = text_to_song(text, os.path.splitext(os.path.basename(path))[0])
+    song.file_warnings += [(1, message) for message in messages]
+    return song
+
+
+def from_musicxml(path: str) -> Song:
+    """Il brano di un file MusicXML (.musicxml, .xml o .mxl compresso). Quello
+    che ST-language non sa scrivere e' in song.file_warnings; ScoreImportError
+    (un ValueError) se il file non e' valido."""
+    from .musicxml_import import musicxml_to_text
+    with open(path, "rb") as f:
+        return _imported(path, *musicxml_to_text(f.read()))
+
+
+def from_abc(path: str, tune=None) -> Song:
+    """Il brano ABC col numero X: 'tune' (il primo, se manca) di un file.
+    Avvisi ed errori come from_musicxml."""
+    from .abc_import import abc_to_text
+    with open(path, "rb") as f:
+        return _imported(path, *abc_to_text(f.read(), tune))
+
+
+def musicxml_to_text(data) -> tuple:
+    """(testo .st, avvisi) dal contenuto di un file MusicXML, byte o testo."""
+    from .musicxml_import import musicxml_to_text as convert
+    return convert(data)
+
+
+def abc_to_text(data, tune=None) -> tuple:
+    """(testo .st, avvisi) dal contenuto di un file ABC, byte o testo."""
+    from .abc_import import abc_to_text as convert
+    return convert(data, tune)
 
 
 def to_abc(song: Song, path: str, only_audible: bool = True) -> str:

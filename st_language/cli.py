@@ -10,6 +10,7 @@ Comandi da terminale della libreria ST-language.
     st-language events brano.st         gli eventi (JSON), per verifiche
     st-language upgrade brano.st        converte un file di prima della 2.12
     st-language accidentals brano.st    riscrive bemolli e diesis (--style symbols|ascii)
+    st-language import brano.musicxml   converte in .st un file MusicXML (.musicxml, .xml, .mxl) o ABC
 
 Un file senza tracce (solo notazione, anche '-' = standard input) e' un
 brano di una traccia: --instrument ne sceglie lo strumento, --tempo e
@@ -119,7 +120,7 @@ def main(argv: Optional[List[str]] = None, command: Optional[str] = None) -> int
     parser = argparse.ArgumentParser(prog="st-language" if command is None else None,
                                      description="ST-language " + __version__)
     if command is None:
-        parser.add_argument("command", choices=["check", "midi", "musicxml", "abc", "mtxt", "events", "upgrade", "accidentals"])
+        parser.add_argument("command", choices=["check", "midi", "musicxml", "abc", "mtxt", "events", "upgrade", "accidentals", "import"])
     parser.add_argument("files", nargs="+", help=tr("file .st o di sola notazione ('-' = standard input)"))
     parser.add_argument("-o", "--output", help=tr("file di uscita (con un solo file in ingresso)"))
     parser.add_argument("--instrument", default="Piano", help=tr("strumento per i file di sola notazione"))
@@ -128,6 +129,7 @@ def main(argv: Optional[List[str]] = None, command: Optional[str] = None) -> int
     parser.add_argument("--lang", help=tr("lingua dei messaggi: it, en, fr, es"))
     parser.add_argument("--style", choices=["symbols", "ascii"], default="symbols",
                         help=tr("per 'accidentals': ♭ ♯ (symbols) o b # (ascii)"))
+    parser.add_argument("--tune", help=tr("per 'import' da ABC: il numero X: del brano (altrimenti tutti)"))
     parser.add_argument("--all-tracks", action="store_true", help=tr("esporta anche le tracce in Mute"))
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(argv)
@@ -142,6 +144,9 @@ def main(argv: Optional[List[str]] = None, command: Optional[str] = None) -> int
             continue
         if command == "upgrade":
             status = max(status, _upgrade(source, args.output))
+            continue
+        if command == "import":
+            status = max(status, _import(source, args.output, args.tune))
             continue
         if command == "accidentals":
             status = max(status, _accidentals(source, args.output, args.style))
@@ -275,6 +280,71 @@ def _accidentals(source: str, out: Optional[str], style: str) -> int:
         return 1
     print(path)
     return 0
+
+
+def _import(source: str, out: Optional[str], tune: Optional[str]) -> int:
+    """st-language import file: una partitura MusicXML o ABC come .st, con gli
+    avvisi su cio' che non si puo' scrivere. Un file ABC con piu' brani da' un .st
+    per ciascuno (nome-NUMERO.st). Senza -o non riscrive un file che c'e' gia'."""
+    from .abc_import import read_tunes, tune_to_text
+    from .musicxml_import import musicxml_to_text
+    from .scoretext import ScoreImportError
+
+    status = 0
+    try:
+        if source == "-":
+            data = sys.stdin.buffer.read()
+        else:
+            with open(source, "rb") as f:
+                data = f.read()
+        # si riconosce dal contenuto: un archivio, un documento XML (anche UTF-16), o testo ABC
+        is_xml = data.startswith((b"PK\x03\x04", b"\xff\xfe", b"\xfe\xff")) or data[:300].lstrip(b"\xef\xbb\xbf \t\r\n")[:1] == b"<"
+        if is_xml:
+            jobs = [("", lambda: musicxml_to_text(data))]
+        else:
+            tunes = [(number, lines) for number, lines in read_tunes(data) if tune is None or number == tune]
+            if not tunes:
+                raise ScoreImportError(tr("Il file non ha il brano X:{number}", number=tune))
+            if out and len(tunes) > 1:
+                raise ScoreImportError(tr("Il file ha {n} brani: con -o serve --tune", n=len(tunes)))
+            suffixes: List[str] = []
+            for number, _lines in tunes:
+                suffix = "-" + (re.sub(r"[^\w-]+", "_", number) or "1") if len(tunes) > 1 else ""
+                suffixes.append(suffix if suffix not in suffixes else f"{suffix}-{len(suffixes) + 1}")
+            jobs = [(suffix, lambda lines=lines: tune_to_text(lines)) for suffix, (_n, lines) in zip(suffixes, tunes)]
+    except OSError as e:
+        print(f"{source}: {e}", file=sys.stderr)
+        return 2
+    except ScoreImportError as e:
+        print(f"{source}: {tr('errore')}: {e}", file=sys.stderr)
+        return 1
+    for suffix, convert in jobs:
+        name = source + (f" (X:{suffix[1:]})" if suffix else "")
+        try:
+            text, messages = convert()
+            for message in messages:
+                print(f"{name}: {tr('avviso')}: {message}", file=sys.stderr)
+            if source == "-" and not out:
+                sys.stdout.write(text)
+                continue
+            path = _output(source, out, suffix + ".st")
+            if not out and os.path.lexists(path):
+                message = tr("{path} esiste gia': scegli il file di uscita con -o", path=path)
+                print(f"{name}: {message}", file=sys.stderr)
+                status = max(status, 2)
+                continue
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        except OSError as e:
+            print(f"{name}: {e}", file=sys.stderr)
+            status = max(status, 2)
+            continue
+        except ScoreImportError as e:
+            print(f"{name}: {tr('errore')}: {e}", file=sys.stderr)
+            status = max(status, 1)
+            continue
+        print(path)
+    return status
 
 
 def _mtxt_to_midi(source: str, path: str) -> int:
