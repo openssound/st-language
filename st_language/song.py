@@ -34,7 +34,7 @@ from .stfile import (
     RE_CONVERSION_HDR, conversion_blocks, parse_conversion_body, is_block_header,
     RE_PICKUP, RE_ST_VERSION, LANGUAGE_VERSION, parse_bpm, parse_pickup, instrument_blocks,
     _extract_box_blocks, _extract_named_blocks, _parse_bar_value_list, _parse_instrument_body,
-    _parse_mixer_body, RE_KEY_LIST_HDR, RE_TITLE, RE_COMPOSER, RE_LYRICIST, parse_key_list,
+    _parse_mixer_body, RE_KEY_LIST_HDR, RE_TITLE, RE_COMPOSER, RE_LYRICIST, parse_key_list, strip_bom,
 )
 
 AUDIO_INSTRUMENT_NAME = "Audio"     # tracce audio di SoundText: senza notazione, saltate
@@ -236,7 +236,7 @@ def _instrument_names(song: Song) -> set:
 
 def read_song(text: str, name: str = "ST") -> Song:
     """Il brano descritto da un file di progetto .st (vedi la specifica)."""
-    lines = text.splitlines()
+    lines = strip_bom(text).splitlines()
     if _before_pattern_scope(lines):
         lines = _upgrade_bodies(lines)
     song = Song(name=name)
@@ -248,6 +248,7 @@ def read_song(text: str, name: str = "ST") -> Song:
     current_name = current_instrument = None
     current_line = 0
     buffer: List[str] = []
+    track_lines: List[int] = []            # la riga dell'intestazione di ogni traccia
 
     def flush():
         nonlocal mode, current_name, current_instrument, buffer
@@ -257,8 +258,13 @@ def read_song(text: str, name: str = "ST") -> Song:
         if mode == "unrecognized" and body:
             song.file_warnings.append((current_line, unrecognized_header_message(current_name)))
         elif mode == "pattern" and current_name:
-            song.add_pattern(current_name, body)
+            try:
+                song.add_pattern(current_name, body)
+            except NotationError as e:         # chi lo richiama da' errore, il brano si apre lo stesso
+                song.file_warnings.append((current_line, tr("Pattern %{name} non valido, si ignora: {message}",
+                                                            name=current_name, message=e)))
         elif mode == "track" and current_name:
+            track_lines.append(current_line)
             if current_instrument == AUDIO_INSTRUMENT_NAME:
                 part = Part(current_name, InstrumentProfile(name=AUDIO_INSTRUMENT_NAME, gm_program=0),
                             is_audio=True)
@@ -293,7 +299,10 @@ def read_song(text: str, name: str = "ST") -> Song:
         if m:
             if mode:
                 flush()
-            song.pickup = parse_pickup(m.group(1))
+            try:
+                song.pickup = parse_pickup(m.group(1))
+            except ValueError as e:
+                song.file_warnings.append((number, str(e)))
             continue
         m = RE_TEMPO_LIST_HDR.match(line)
         if m:
@@ -354,7 +363,7 @@ def read_song(text: str, name: str = "ST") -> Song:
         if m:
             if mode:
                 flush()
-            mode, current_name = "pattern", m.group(1)
+            mode, current_name, current_line = "pattern", m.group(1), number
             continue
         if any(rx.match(line) for rx in skip_headers):
             if mode:
@@ -395,12 +404,24 @@ def read_song(text: str, name: str = "ST") -> Song:
             continue
         if not part.is_audio:
             part.clips.append(Clip(box_name, upgrade_midi_refs(body), start_beat))
+    _warn_duplicate_tracks(song, track_lines)
     _read_conversions(song, lines)
     for part in song.tracks:
         if part.clips:
             part.text = flatten_clips_to_text(part.clips, song.patterns, part.instrument.default_octave,
                                               meter=song.meter())
     return song
+
+
+def _warn_duplicate_tracks(song: Song, track_lines: List[int]) -> None:
+    """Due tracce con lo stesso nome suonano tutte e due, ma mixer e box le
+    trovano per nome: un avviso."""
+    seen = set()
+    for part, line in zip(song.tracks, track_lines):
+        if part.name in seen:
+            song.file_warnings.append((line, tr("c'e' gia' una traccia «{name}»: suonano tutte e due, ma conviene "
+                                                "darle un altro nome", name=part.name)))
+        seen.add(part.name)
 
 
 # Dalla 2.12 quello che un pattern scrive (griglia, velocity, swing,
@@ -468,6 +489,7 @@ def upgrade_song_text(text: str) -> str:
     riga 'ST:' ne riceve una in cima: i numeri di riga scendono di uno.
     Un file gia' 2.12 o piu' recente resta com'e'. Chi legge i file con un
     lettore suo (SoundText) lo chiama prima di leggerli."""
+    text = strip_bom(text)
     lines = text.split("\n")
     if not _before_pattern_scope(lines):
         return text
@@ -524,6 +546,7 @@ def load_song(path: str, instrument: str = "Piano") -> Song:
 
 def text_to_song(text: str, name: str = "ST", instrument: str = "Piano") -> Song:
     """read_song, o un brano di una traccia se il testo non ha tracce."""
+    text = strip_bom(text)
     song = read_song(text, name=name)
     if not song.tracks:
         song = song_from_notation(text, instrument=instrument, name=name)

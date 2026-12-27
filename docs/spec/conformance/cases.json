@@ -9122,6 +9122,40 @@
    }
   },
   {
+   "id": "transpose-relative-after-block",
+   "input": "rel: transpose=7 [c e] b",
+   "expect": {
+    "events": [
+     {
+      "start": 0.0,
+      "duration": 1.0,
+      "kind": "block",
+      "velocity": 80,
+      "items": [
+       {
+        "kind": "note",
+        "letter": "g",
+        "octave": 4
+       },
+       {
+        "kind": "note",
+        "letter": "b",
+        "octave": 4
+       }
+      ]
+     },
+     {
+      "start": 1.0,
+      "duration": 1.0,
+      "kind": "note",
+      "velocity": 80,
+      "letter": "f#",
+      "octave": 4
+     }
+    ]
+   }
+  },
+  {
    "id": "transpose-slides-and-blocks",
    "input": "transpose=3 c>e*5 [c e g]'2 { c ; e }",
    "expect": {

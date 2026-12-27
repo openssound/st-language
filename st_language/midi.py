@@ -315,8 +315,8 @@ def _apply_articulation(start_tick: int, end_tick: int, articulation: Optional[s
 MIDI_CHANNELS = 16
 
 
-def _assign_channels(tracks: List["Part"]) -> dict:
-    """Assegna a ciascuna traccia uno "slot" MIDI = porta * 16 + canale; le
+def _track_slots(tracks: List["Part"]) -> List[int]:
+    """Assegna a ciascuna traccia, nell'ordine, uno "slot" MIDI = porta * 16 + canale; le
     percussioni usano sempre il canale riservato (10 nella numerazione
     1-based / 9 in 0-based) della porta 0.
 
@@ -328,16 +328,21 @@ def _assign_channels(tracks: List["Part"]) -> dict:
     una sola accordatura, e condividerlo fra tracce mescolerebbe strumenti
     e automazioni."""
     channel_pool = [c for c in range(MIDI_CHANNELS) if c != DRUM_MIDI_CHANNEL]
-    mapping = {}
+    slots = []
     melodic = 0
     for t in tracks:
         if t.instrument.is_percussion:
-            mapping[t.name] = DRUM_MIDI_CHANNEL
+            slots.append(DRUM_MIDI_CHANNEL)
         else:
             port, index = divmod(melodic, len(channel_pool))
-            mapping[t.name] = port * MIDI_CHANNELS + channel_pool[index]
+            slots.append(port * MIDI_CHANNELS + channel_pool[index])
             melodic += 1
-    return mapping
+    return slots
+
+
+def _assign_channels(tracks: List["Part"]) -> dict:
+    """Gli slot di _track_slots per nome di traccia."""
+    return dict(zip((t.name for t in tracks), _track_slots(tracks)))
 
 
 def midi_ports_needed(mapping: dict) -> bool:
@@ -397,6 +402,18 @@ def write_smf(path: str, tracks: List[List[Tuple[int, int, bytes]]], ticks_per_b
     header = b"MThd" + struct.pack(">IHHH", 6, 1, len(chunks), ticks_per_beat)
     with open(path, "wb") as f:
         f.write(header + b"".join(chunks))
+
+
+# Il meta evento di tempo ha tre byte: il tempo piu' lento che si puo'
+# scrivere e' di circa 3.58 quarti al minuto.
+MAX_TEMPO_MICROSECONDS = 0xFFFFFF
+
+
+def tempo_message(bpm: float) -> bytes:
+    """Il meta evento di tempo (FF 51); un tempo che il MIDI non puo'
+    scrivere diventa il piu' vicino che si puo'."""
+    micros = round(60_000_000 / bpm) if bpm > 0 else MAX_TEMPO_MICROSECONDS
+    return _meta(0x51, max(1, min(MAX_TEMPO_MICROSECONDS, micros)).to_bytes(3, "big"))
 
 
 def midi_time_signature(num: int, den: int) -> Optional[Tuple[int, int]]:
@@ -518,14 +535,13 @@ def song_midi_tracks(song, only_audible: bool = True, midi_dir: Optional[str] = 
     (porta * 16 + canale, vedi _assign_channels). Usate da song_to_midi e
     dall'export MTXT (st_language.mtxt)."""
     tracks = [t for t in (song.audible_tracks() if only_audible else song.tracks) if not t.is_audio]
-    events_by_track = {t.name: t.parsed_events(song.patterns, midi_dir=midi_dir, meter=song.meter()) for t in tracks}
+    events_by_track = {id(t): t.parsed_events(song.patterns, midi_dir=midi_dir, meter=song.meter()) for t in tracks}
     conductor: List[Tuple[int, int, bytes]] = [(0, _CTRL, _meta(0x03, midi_text_bytes(song.name)))]
     tempo_map = build_tempo_beat_map(song, tracks=tracks, events_by_track=events_by_track)
     tempo_ticks = []
     for beat, bpm in with_fermatas(tempo_map, fermata_spans(events_by_track)):
         tempo_ticks.append((round(beat * TICKS_PER_BEAT), bpm))
-        tempo = round(60_000_000 / max(1, bpm))
-        conductor.append((round(beat * TICKS_PER_BEAT), _CTRL, _meta(0x51, tempo.to_bytes(3, "big"))))
+        conductor.append((round(beat * TICKS_PER_BEAT), _CTRL, tempo_message(bpm)))
     for beat, sig in build_metrica_beat_map(song):
         m = RE_METRICA_VALUE.match(sig or "")
         if not m:
@@ -536,10 +552,11 @@ def song_midi_tracks(song, only_audible: bool = True, midi_dir: Optional[str] = 
         conductor.append((max(0, round(beat * TICKS_PER_BEAT)), _CTRL,
                           _meta(0x58, bytes([signature[0], signature[1], 24, 8]))))
     channels = _assign_channels(tracks)
-    ports = midi_ports_needed(channels)
+    slots = _track_slots(tracks)
+    ports = any(slot >= MIDI_CHANNELS for slot in slots)
     midi_tracks = [conductor]
-    for t in tracks:
-        midi_tracks.append(_part_events(t, events_by_track[t.name], channels[t.name], song.key, ports,
+    for t, slot in zip(tracks, slots):
+        midi_tracks.append(_part_events(t, events_by_track[id(t)], slot, song.key, ports,
                                         tempo_ticks))
     return midi_tracks, tracks, channels
 

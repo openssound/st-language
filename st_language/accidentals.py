@@ -22,7 +22,7 @@ from .notation import (
     LYRIC_QUOTE, RE_CHORD, RE_HARMONY, RE_KEY_MODE, RE_NOTE, RE_REPEAT_GROUP, RE_SLIDE_POINT, RE_VOICES,
     _tokenize_spans_raw, split_note_value, split_voices, tokenize_spans,
 )
-from .stfile import RE_BAR_KEY, RE_KEY, RE_KEY_LIST_HDR, RE_ST_VERSION
+from .stfile import RE_BAR_KEY, RE_KEY, RE_KEY_LIST_HDR, RE_ST_VERSION, strip_bom
 
 STYLES = ("symbols", "ascii")
 
@@ -153,7 +153,7 @@ def normalize_accidentals(text: str, style: str = "symbols") -> str:
     intestazioni restano come sono."""
     check_style(style)
     from .song import _notation_blocks
-    lines = text.split("\n")
+    lines = strip_bom(text).split("\n")
     out = list(lines)
     for i, line in enumerate(lines):
         if RE_KEY.match(line.strip()) and not line.startswith((" ", "\t")):
@@ -211,6 +211,7 @@ def declare_language_version(text: str) -> str:
     se usa il simbolo '♯' o le abbreviazioni delle percussioni (vedi
     language_version) e dichiara una versione piu' vecchia, o nessuna.
     Altrimenti com'e'."""
+    text = strip_bom(text)
     needed = language_version(text)
     if needed is None:
         return text

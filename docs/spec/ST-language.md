@@ -292,7 +292,8 @@ it the octave depends on the **pitch mode**:
   the note by an octave and each `-` of `*-`, `*--`... lowers it. The previous note is the
   last note or slide tap read, explicit octaves included; after a block
   `[...]` it is the block's first note; chords and percussion do not
-  count. `rel:` starts from c in the default octave (so the first note is
+  count. The previous note is taken as written, before any transposition
+  (section 7.8). `rel:` starts from c in the default octave (so the first note is
   the one nearest to it).
 
 `rel:` and `abs:` may appear anywhere; each `rel:` starts again from c
@@ -1282,7 +1283,8 @@ A song file is UTF-8 text made of **lines** grouped into **blocks**. A
 block starts with a header line and continues with body lines until an
 empty line or the next header. Lines are compared after removing leading
 and trailing whitespace. Lines outside any block that match no header are
-ignored (free text).
+ignored (free text). Readers skip a byte order mark (BOM) at the start of
+the file.
 
 ### 12.1 Song headers
 
@@ -1347,7 +1349,9 @@ version reads.
 
 Track and box bodies keep their **line breaks** (comments end at line
 ends); pattern bodies are tokenized. Instrument, mixer and conversion blocks
-are read before the tracks, wherever they are in the file. Applications MAY
+are read before the tracks, wherever they are in the file. Track names
+SHOULD be different: tracks with the same name are all read and played, with
+a warning, but `Box` and `Mixer` blocks find a track by its name. Applications MAY
 add other block types (SoundText uses `Effetti`, `Plugin`, `Catena
 master`, `Audio`, `Master:` and `Ambiente:`); readers MUST skip blocks
 they do not know. A track whose instrument is `Audio` has no notation.
@@ -1488,7 +1492,9 @@ audible track:
   mute 15 %, legato 115 %;
 - `slide` → the first pitch with pitch-bend ramps (bend range set to 24
   semitones via RPN 0);
-- `sustain` → CC 64; tempo markers and per-bar changes → set-tempo;
+- `sustain` → CC 64; tempo markers and per-bar changes → set-tempo
+  (a MIDI file cannot hold less than about 3.58 beats per minute: a slower
+  tempo is written as that);
 - meter and meter changes → time signature meta event (FF 58), which only
   has power-of-two denominators: another denominator is written as the
   next power of two up, with the numerator that gives the closest bar
@@ -1560,6 +1566,27 @@ version if it gives the same result for every case.
 ---
 
 ## Appendix A: changes
+
+**After 2.13** (not yet released) — corrections, the language is unchanged:
+
+- tracks with the same name are all exported (before, the last one took
+  the place of the others), with a warning;
+- a drum name on a track that is not a drum track no longer stops the
+  MusicXML export or disappears from the score: it is written as the note
+  it plays;
+- tempos below 3.58 no longer stop the MIDI and MTXT export;
+- `upgrade` and `accidentals` never overwrite an existing `.bak`: the
+  original goes to `.bak2`, `.bak3`...;
+- after a block, `rel:` with `transpose=` starts from the block's first
+  note as written, as it does after a note;
+- a byte order mark no longer hides the first line of the file;
+- a wrong `Levare:`, a pattern that cannot be read or a `nan` in `Mixer`
+  no longer stop the file from opening; commands print a message instead
+  of a traceback for an output that cannot be written and for wrong values
+  in an MTXT file;
+- a tempo list that does not start at bar 1 also writes the song tempo at
+  the start of the MIDI, MTXT and MusicXML files;
+- MusicXML: bars with incomplete tuplets always have their full length.
 
 **2.13** — abbreviations of the drum names (`bd`, `hh`, `sn`, section 9.5)
 and the sharp symbol `♯`, accepted wherever `#` is (section 5). The

@@ -2311,10 +2311,13 @@ def _parse_tokens_exact(tokens: List[str], default_octave: int = 4,
                 sub_toks = inner.split()
                 if not sub_toks:
                     raise NotationError(tr("Blocco simultaneo vuoto"), tok)
-                items = [_parse_atom(st, default_octave, pitch) for st in sub_toks]
-                first_note = next((it for it in items if it["kind"] == "note"), None)
-                if first_note is not None:       # rel: dopo il blocco si riparte dalla sua prima nota
-                    pitch.ref = (first_note["letter"][0], first_note["octave"])
+                items, first_ref = [], None
+                for st in sub_toks:
+                    items.append(_parse_atom(st, default_octave, pitch))
+                    if first_ref is None and items[-1]["kind"] == "note":
+                        first_ref = pitch.ref
+                if first_ref is not None:        # rel: dopo il blocco si riparte dalla sua prima nota (scritta)
+                    pitch.ref = first_ref
                 dur = unit * mult
                 block = Event(start=float(cursor), duration=float(dur), kind="block",
                               velocity=velocity, items=items, grace=grace)

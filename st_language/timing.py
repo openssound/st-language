@@ -99,6 +99,12 @@ def bar_at_beat(song: "Song", beat: float, starts: Optional[List[float]] = None,
     return bar + 1
 
 
+def track_events(events_by_track: dict, track) -> list:
+    """Gli eventi della traccia in un dizionario indicizzato per id(traccia)
+    (gli esportatori: due tracce possono avere lo stesso nome) o per nome."""
+    return events_by_track.get(id(track), events_by_track.get(track.name, []))
+
+
 def build_tempo_beat_map(project: "Song", tracks=None, midi_dir: Optional[str] = None,
                           events_by_track=None) -> List[Tuple[float, int]]:
     """Elenco ordinato (beat, bpm) di ogni punto in cui il tempo cambia,
@@ -116,11 +122,12 @@ def build_tempo_beat_map(project: "Song", tracks=None, midi_dir: Optional[str] =
                                            project.time_sig, _pickup(project))
     for bar, bpm in project.tempo_changes:
         points[bar_offsets.get(bar, 0.0)] = bpm
-    if not project.tempo_changes:
-        points[0.0] = project.tempo_bpm
+    # Senza cambi, o con una lista che non parte dalla battuta 1, il brano
+    # comincia col suo tempo (per un file, il primo della lista).
+    points.setdefault(0.0, project.tempo_bpm)
 
     for track in tracks:
-        events = (events_by_track.get(track.name, []) if events_by_track is not None
+        events = (track_events(events_by_track, track) if events_by_track is not None
                   else track.parsed_events(project.patterns, midi_dir=midi_dir, meter=project.meter()))
         for ev in events:
             if ev.kind == "tempo_marker" and ev.bpm:

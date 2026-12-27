@@ -201,5 +201,12 @@
  "«{name}:» non e' uno strumento noto: la traccia si ignora": "«{name}:» is not a known instrument: the track is ignored",
  "«{name}» non e' uno strumento noto: suona come pianoforte": "«{name}» is not a known instrument: it plays as a piano",
  "⚠  Avviso: {msg}": "⚠  Warning: {msg}",
- "⚠  Avviso: {msg} (e altri {n})": "⚠  Warning: {msg} (and {n} more)"
+ "⚠  Avviso: {msg} (e altri {n})": "⚠  Warning: {msg} (and {n} more)",
+ "Levare non valido: {value}": "Invalid pickup: {value}",
+ "Pattern %{name} non valido, si ignora: {message}": "Invalid pattern %{name}, ignored: {message}",
+ "c'e' gia' una traccia «{name}»: suonano tutte e due, ma conviene darle un altro nome": "there is already a track «{name}»: both play, but it is better to give this one another name",
+ "numero non valido: {value}": "invalid number: {value}",
+ "canale fuori range (0-{0}): {value}": "channel out of range (0-{0}): {value}",
+ "durata negativa: {value}": "negative duration: {value}",
+ "posizione oltre la fine di un file MIDI: {value}": "position past the end of a MIDI file: {value}"
 }

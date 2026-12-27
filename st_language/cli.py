@@ -156,35 +156,59 @@ def main(argv: Optional[List[str]] = None, command: Optional[str] = None) -> int
                          source=source), file=sys.stderr)
                 status = 1
                 continue
-            if command == "midi":
-                from .midi import song_to_midi
-                path = song_to_midi(song, _output(source, args.output, ".mid"), only_audible=not args.all_tracks)
-            elif command == "mtxt":
-                from .mtxt import song_to_mtxt
-                path = _output(source, args.output, ".mtxt")
-                with open(path, "w", encoding="utf-8", newline="\n") as f:
-                    f.write(song_to_mtxt(song, only_audible=not args.all_tracks))
-            elif command == "abc":
-                from .abc import export_project_to_abc
-                path = export_project_to_abc(song, _output(source, args.output, ".abc"),
-                                             only_audible=not args.all_tracks)
-            else:
-                from .musicxml import export_project_to_musicxml
-                path = export_project_to_musicxml(song, _output(source, args.output, ".musicxml"),
-                                                  only_audible=not args.all_tracks)
+            try:
+                path = _export(song, command, source, args.output, not args.all_tracks)
+            except OSError as e:
+                print(f"{source}: {e}", file=sys.stderr)
+                status = 2
+                continue
             print(path)
     return status
 
 
+def _export(song: Song, command: str, source: str, out: Optional[str], only_audible: bool) -> str:
+    """Scrive il brano nel formato del comando; ritorna il file scritto."""
+    if command == "midi":
+        from .midi import song_to_midi
+        return song_to_midi(song, _output(source, out, ".mid"), only_audible=only_audible)
+    if command == "mtxt":
+        from .mtxt import song_to_mtxt
+        path = _output(source, out, ".mtxt")
+        text = song_to_mtxt(song, only_audible=only_audible)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        return path
+    if command == "abc":
+        from .abc import export_project_to_abc
+        return export_project_to_abc(song, _output(source, out, ".abc"), only_audible=only_audible)
+    from .musicxml import export_project_to_musicxml
+    return export_project_to_musicxml(song, _output(source, out, ".musicxml"), only_audible=only_audible)
+
+
+def _read_text(source: str) -> str:
+    """Il testo da riscrivere, con le sue fini di riga."""
+    if source == "-":
+        return sys.stdin.read()
+    with open(source, encoding="utf-8", newline="") as f:
+        return f.read()
+
+
+def _backup_path(source: str) -> str:
+    """Dove tenere l'originale: .bak, o .bak2, .bak3... se c'e' gia', per non
+    perdere una copia precedente."""
+    path, number = source + ".bak", 1
+    while os.path.lexists(path):
+        number += 1
+        path = f"{source}.bak{number}"
+    return path
+
+
 def _upgrade(source: str, out: Optional[str]) -> int:
     """st-language upgrade file.st: il file per la regola dei pattern della
-    2.12, stesso suono. Senza -o lo riscrive, tenendo l'originale in .bak."""
+    2.12, stesso suono. Senza -o lo riscrive, tenendo l'originale in .bak (.bak2...
+    se c'e' gia')."""
     try:
-        if source == "-":
-            text = sys.stdin.read()
-        else:
-            with open(source, encoding="utf-8", newline="") as f:
-                text = f.read()
+        text = _read_text(source)
         upgraded = upgrade_song_text(text)
         if source == "-" and not out:
             sys.stdout.write(upgraded)
@@ -193,13 +217,16 @@ def _upgrade(source: str, out: Optional[str]) -> int:
             print(tr("{source}: gia' aggiornato", source=source))
             return 0
         if not out:
-            os.replace(source, source + ".bak")
+            os.replace(source, _backup_path(source))
         path = out or source
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(upgraded)
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         print(f"{source}: {e}", file=sys.stderr)
         return 2
+    except NotationError as e:
+        print(f"{source}: {tr('errore')}: {e}", file=sys.stderr)
+        return 1
     print(path)
     return 0
 
@@ -207,14 +234,10 @@ def _upgrade(source: str, out: Optional[str]) -> int:
 def _accidentals(source: str, out: Optional[str], style: str) -> int:
     """st-language accidentals file.st: bemolli e diesis scritti con i simboli
     (♭ ♯) o con le lettere (b #), stesso suono. Senza -o riscrive il file,
-    tenendo l'originale in .bak; con i simboli la riga 'ST:' va a 2.13."""
+    tenendo l'originale in .bak (.bak2... se c'e' gia'); con i simboli la riga 'ST:' va a 2.13."""
     from .accidentals import declare_language_version, normalize_accidentals
     try:
-        if source == "-":
-            text = sys.stdin.read()
-        else:
-            with open(source, encoding="utf-8", newline="") as f:
-                text = f.read()
+        text = _read_text(source)
         result = normalize_accidentals(text, style)
         if style == "symbols":
             result = declare_language_version(result)
@@ -225,13 +248,16 @@ def _accidentals(source: str, out: Optional[str], style: str) -> int:
             print(tr("{source}: gia' scritto cosi'", source=source))
             return 0
         if not out:
-            os.replace(source, source + ".bak")
+            os.replace(source, _backup_path(source))
         path = out or source
         with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(result)
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         print(f"{source}: {e}", file=sys.stderr)
         return 2
+    except NotationError as e:
+        print(f"{source}: {tr('errore')}: {e}", file=sys.stderr)
+        return 1
     print(path)
     return 0
 

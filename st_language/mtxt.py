@@ -20,12 +20,15 @@ timesig, meta (titolo, nomi dei canali, testo cantato); i cent sulle note
 (C4+50) si arrotondano al semitono, tuning, reset e sysex si ignorano.
 """
 
+import math
 import re
 from typing import Dict, List, Optional, Tuple
 
 from ._i18n import tr
 from .instruments import DRUM_MIDI_CHANNEL, PERCUSSION_MAP, gm_instrument_catalog
-from .midi import TICKS_PER_BEAT, _meta, midi_text, midi_text_bytes, midi_time_signature, song_midi_tracks, write_smf
+from .midi import (TICKS_PER_BEAT, _meta, midi_text, midi_text_bytes, midi_time_signature, song_midi_tracks,
+                   tempo_message, write_smf)
+from .stfile import strip_bom
 
 MTXT_VERSION = "1.0"
 MTXT_NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
@@ -346,6 +349,33 @@ def _curve(s: float, alpha: float) -> float:
     return (s + max(alpha, 0) * (s ** 4 - s) - max(-alpha, 0) * ((1 - (1 - s) ** 4) - s))
 
 
+# Il "MIDI port" ha un byte: 256 porte di 16 canali.
+MTXT_MAX_CHANNEL = 256 * 16 - 1
+# L'ultimo quarto che si puo' scrivere: i tick di un file MIDI hanno 28 bit.
+MTXT_MAX_BEAT = 0x0FFFFFFF // TICKS_PER_BEAT
+
+
+def _finite(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(tr("numero non valido: {value}", value=text))
+    return value
+
+
+def _setting(name: str, text: str):
+    """Il valore di un'impostazione (ch=, dur=, vel=...); ValueError se non
+    si puo' usare."""
+    if name == "ch":
+        channel = int(text)
+        if not 0 <= channel <= MTXT_MAX_CHANNEL:
+            raise ValueError(tr("canale fuori range (0-{0}): {value}", MTXT_MAX_CHANNEL, value=text))
+        return channel
+    value = _finite(text)
+    if name in ("dur", "transition_time") and value < 0:
+        raise ValueError(tr("durata negativa: {value}", value=text))
+    return value
+
+
 class _Reader:
     def __init__(self):
         self.aliases: Dict[str, List[int]] = {}
@@ -359,7 +389,7 @@ class _Reader:
 
     def read(self, text: str) -> None:
         version = False
-        for number, raw in enumerate(text.splitlines(), 1):
+        for number, raw in enumerate(strip_bom(text).splitlines(), 1):
             line = _strip_comment(raw).strip()
             if not line:
                 continue
@@ -386,7 +416,7 @@ class _Reader:
                 name, value = w.split("=", 1)
                 if name not in _DIRECTIVES:
                     raise ValueError(tr("impostazione sconosciuta: {name}", name=name))
-                self.defaults[name] = int(value) if name == "ch" else float(value)
+                self.defaults[name] = _setting(name, value)
             return
         if words[0] == "alias":
             notes: List[int] = []
@@ -408,13 +438,15 @@ class _Reader:
             beat, command, rest = 0.0, words[0], words[1:]
         if beat < 0:
             raise ValueError(tr("posizione negativa"))
+        if not beat <= MTXT_MAX_BEAT:                   # anche inf e nan
+            raise ValueError(tr("posizione oltre la fine di un file MIDI: {value}", value=words[0]))
         params = {}
         args = []
         for w in rest:
             name, eq, value = w.partition("=")
             if eq and name in ("ch", "dur", "vel", "offvel", "transition_curve", "transition_time",
                                "transition_interval"):
-                params[name] = int(value) if name == "ch" else float(value)
+                params[name] = _setting(name, value)
             else:
                 args.append(w)
         if command in ("note", "on", "off", "cc", "voice", "meta"):
@@ -426,6 +458,8 @@ class _Reader:
             params.setdefault("vel", self.defaults["vel"])
             params.setdefault("offvel", self.defaults["offvel"])
             params.setdefault("dur", self.defaults["dur"])
+            if beat + params["dur"] > MTXT_MAX_BEAT:
+                raise ValueError(tr("posizione oltre la fine di un file MIDI: {value}", value=beat + params["dur"]))
             args = [mtxt_note_numbers(args[0], self.aliases)]
         elif command in ("cc", "tempo"):
             params.setdefault("transition_curve", self.defaults["transition_curve"])
@@ -523,19 +557,19 @@ def mtxt_to_midi_tracks(text: str) -> List[List[Tuple[int, int, bytes]]]:
                 if signature:
                     conductor.append((_tick(beat), _CTRL, _meta(0x58, bytes([signature[0], signature[1], 24, 8]))))
             elif command == "tempo":
-                bpm = float(args[0])
+                bpm = _finite(args[0])
                 if bpm <= 0:
                     raise ValueError(tr("tempo non valido: {bpm}", bpm=args[0]))
                 fade = params.get("transition_time", 0.0)
                 points = glide(beat - fade, beat, tempo, bpm, params["transition_curve"], 60) if fade > 0 \
                     else [(_tick(beat), bpm)]
                 for tick, value in points:
-                    conductor.append((tick, _CTRL, _meta(0x51, round(60_000_000 / value).to_bytes(3, "big"))))
+                    conductor.append((tick, _CTRL, tempo_message(value)))
                 tempo = bpm
             elif command == "cc":
                 if args[0].lower() not in MTXT_CC_NUMBERS and not args[0].isdigit() and len(args) > 2:
                     args = args[1:]                     # "cc C4 volume 0.5": la nota non c'e' nel MIDI
-                name, target = args[0], float(args[1])
+                name, target = args[0], _finite(args[1])
                 key = (ch, name)
                 fade = params.get("transition_time", 0.0)
                 points = glide(beat - fade, beat, values[key], target, params["transition_curve"], MTXT_STEP_TICKS) \

@@ -242,6 +242,7 @@ CASES = [
     ("transpose-key-minor", "key=Dm b a transpose=-3 b a", {}),
     ("transpose-without-key", "eb db*5 transpose=2 eb db*5 transpose=1 c", {}),
     ("transpose-relative", "rel: g a b transpose=2 g a b", {}),
+    ("transpose-relative-after-block", "rel: transpose=7 [c e] b", {}),
     ("transpose-slides-and-blocks", "transpose=3 c>e*5 [c e g]'2 { c ; e }", {}),
     ("transpose-percussion-untouched", "transpose=5 kick r snare c", {}),
     ("transpose-pattern-suffix", "%T %T+7 %T-5 2%T+2", {"patterns": {"T": "4: c e g"}}),

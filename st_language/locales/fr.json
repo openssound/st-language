@@ -201,5 +201,12 @@
  "«{name}:» non e' uno strumento noto: la traccia si ignora": "«{name}:» n'est pas un instrument connu : la piste est ignorée",
  "«{name}» non e' uno strumento noto: suona come pianoforte": "«{name}» n'est pas un instrument connu : il joue comme un piano",
  "⚠  Avviso: {msg}": "⚠  Avertissement : {msg}",
- "⚠  Avviso: {msg} (e altri {n})": "⚠  Avertissement : {msg} (et {n} autres)"
+ "⚠  Avviso: {msg} (e altri {n})": "⚠  Avertissement : {msg} (et {n} autres)",
+ "Levare non valido: {value}": "Levée non valide : {value}",
+ "Pattern %{name} non valido, si ignora: {message}": "Motif %{name} non valide, ignoré : {message}",
+ "c'e' gia' una traccia «{name}»: suonano tutte e due, ma conviene darle un altro nome": "il y a déjà une piste «{name}» : les deux jouent, mais mieux vaut donner un autre nom à celle-ci",
+ "numero non valido: {value}": "nombre non valide : {value}",
+ "canale fuori range (0-{0}): {value}": "canal hors limites (0-{0}) : {value}",
+ "durata negativa: {value}": "durée négative : {value}",
+ "posizione oltre la fine di un file MIDI: {value}": "position au-delà de la fin d'un fichier MIDI : {value}"
 }

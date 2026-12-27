@@ -295,7 +295,9 @@ l'ottava dipende dal **modo delle altezze**:
   (dopo `b`, `c` sale; dopo `c`, `g` scende); poi ogni `+` di `*+`, `*++`... la alza di
   un'ottava e ogni `-` di `*-`, `*--`... la abbassa. La nota precedente e' l'ultima nota o
   tappa di slide letta, ottave esplicite comprese; dopo un blocco `[...]`
-  e' la prima nota del blocco; accordi e percussioni non contano. `rel:`
+  e' la prima nota del blocco; accordi e percussioni non contano. La
+  nota precedente e' quella scritta, prima di ogni trasposizione (sezione
+  7.8). `rel:`
   parte dal Do dell'ottava di default (quindi la prima nota e' quella
   piu' vicina a lui).
 
@@ -1325,7 +1327,7 @@ Un file di brano e' testo UTF-8 fatto di **righe** raccolte in
 con righe di corpo fino a una riga vuota o all'intestazione successiva.
 Le righe si confrontano dopo aver tolto gli spazi iniziali e finali. Le
 righe fuori dai blocchi che non sono intestazioni si ignorano (testo
-libero).
+libero). I lettori saltano il segno iniziale (BOM) in testa al file.
 
 ### 12.1 Intestazioni del brano
 
@@ -1398,7 +1400,10 @@ fine riga); i corpi dei pattern si dividono in token. I blocchi Strumento,
 Mixer e Conversione si leggono prima delle tracce, ovunque siano nel file. Le
 applicazioni POSSONO aggiungere altri tipi di blocco (SoundText usa
 `Effetti`, `Plugin`, `Catena master`, `Audio`, `Master:` e `Ambiente:`);
-i lettori DEVONO saltare i blocchi che non conoscono. Una traccia con
+i lettori DEVONO saltare i blocchi che non conoscono. I nomi delle tracce
+DOVREBBERO essere diversi: le tracce con lo stesso nome si leggono e suonano
+tutte, con un avviso, ma i blocchi `Box` e `Mixer` trovano una traccia dal
+nome. Una traccia con
 strumento `Audio` non ha notazione.
 
 **Conversione.** Una traccia di note nata convertendo in notazione una
@@ -1545,7 +1550,9 @@ una traccia per ogni traccia udibile:
   stoppato 15 %, legato 115 %;
 - `slide` → la prima altezza con rampe di pitch bend (ampiezza 24
   semitoni impostata con l'RPN 0);
-- `sustain` → CC 64; marcatori di tempo e cambi per battuta → set-tempo;
+- `sustain` → CC 64; marcatori di tempo e cambi per battuta → set-tempo
+  (un file MIDI non puo' scrivere meno di circa 3,58 quarti al minuto: un
+  tempo piu' lento si scrive cosi');
 - metrica e cambi di metrica → meta evento di metrica (FF 58), che ha
   solo denominatori potenza di 2: con un altro denominatore si scrive la
   potenza di 2 subito sopra, col numeratore che da' la battuta di durata
@@ -1625,6 +1632,28 @@ caso.
 ---
 
 ## Appendice A: modifiche
+
+**Dopo la 2.13** (non ancora pubblicata) — correzioni, il linguaggio non
+cambia:
+
+- le tracce con lo stesso nome si esportano tutte (prima l'ultima prendeva
+  il posto delle altre), con un avviso;
+- un nome di percussione su una traccia che non e' di batteria non ferma
+  piu' l'esportazione MusicXML e non sparisce dalla partitura: si scrive
+  come la nota che suona;
+- i tempi sotto 3,58 non fermano piu' le esportazioni MIDI e MTXT;
+- `upgrade` e `accidentals` non sovrascrivono mai un `.bak` che c'e' gia':
+  l'originale va in `.bak2`, `.bak3`...;
+- dopo un blocco, `rel:` con `transpose=` riparte dalla prima nota del
+  blocco com'e' scritta, come fa dopo una nota;
+- il segno iniziale (BOM) non nasconde piu' la prima riga del file;
+- un `Levare:` sbagliato, un pattern che non si puo' leggere o un `nan` in
+  `Mixer` non impediscono piu' di aprire il file; i comandi danno un
+  messaggio invece di un traceback per un'uscita che non si puo' scrivere e
+  per i valori sbagliati in un file MTXT;
+- una lista di tempi che non parte dalla battuta 1 scrive anche il tempo
+  del brano all'inizio dei file MIDI, MTXT e MusicXML;
+- MusicXML: le battute con tuplet incomplete hanno sempre la durata intera.
 
 **2.13** — abbreviazioni dei nomi delle percussioni (`bd`, `hh`, `sn`,
 sezione 9.5) e simbolo del diesis `♯`, accettato dove si accetta `#`

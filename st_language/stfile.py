@@ -7,6 +7,7 @@ lettura dei corpi dei blocchi. Usato dal lettore della libreria
 blocchi propri dell'applicazione (effetti, plugin, clip audio).
 """
 
+import math
 import re
 from typing import List, Optional, Tuple
 
@@ -26,9 +27,19 @@ RE_PICKUP = re.compile(r"^(?:Levare|Pickup):\s*(\d+(?:\.\d+)?(?:/\d+)?)$", re.IG
 
 
 def parse_pickup(raw: str) -> float:
-    """I quarti di 'Levare: raw' ("1", "1.5", "1/2")."""
+    """I quarti di 'Levare: raw' ("1", "1.5", "1/2"); ValueError se il
+    denominatore e' zero."""
     from fractions import Fraction
-    return float(Fraction(raw))
+    number, _, divisor = raw.partition("/")
+    if divisor and int(divisor) == 0:
+        raise ValueError(tr("Levare non valido: {value}", value=raw))
+    return float(Fraction(number) / int(divisor or 1))
+
+
+def strip_bom(text: str) -> str:
+    """Il testo senza il segno iniziale (BOM) che alcuni editor scrivono in
+    testa ai file UTF-8: nasconderebbe la prima riga."""
+    return text[1:] if text.startswith("\ufeff") else text
 
 
 def format_number(value: float) -> str:
@@ -277,9 +288,10 @@ def _number(raw: Optional[str], default, convert=int):
     if raw is None:
         return default
     try:
-        return convert(raw)
+        value = convert(raw)
     except ValueError:
         return default
+    return value if math.isfinite(value) else default
 
 
 def _parse_instrument_body(name: str, body: str) -> InstrumentProfile:

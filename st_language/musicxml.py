@@ -364,6 +364,10 @@ def _fill_item(item: _Item, ev: Event, instrument, flats: bool) -> bool:
                 item.drums.append(sub["name"])
     else:
         return False
+    if item.drums and not instrument.is_percussion:
+        # un colpo su uno strumento intonato suona la nota col suo numero, come nel MIDI
+        item.pitches += [_spell_midi(PERCUSSION_MAP[d], flats) for d in item.drums]
+        item.drums = []
     seen = set()
     item.pitches = [p for p in sorted(item.pitches, key=lambda p: p.midi)
                     if not (p.midi in seen or seen.add(p.midi))]
@@ -989,13 +993,13 @@ def project_to_musicxml(project: "Song", only_audible: bool = True,
     if tracks is None:
         tracks = project.audible_tracks() if only_audible else project.tracks
     tracks = [t for t in tracks if not t.is_audio]
-    events_by_track = {t.name: t.parsed_events(project.patterns, midi_dir=midi_dir, meter=project.meter()) for t in tracks}
+    events_by_track = {id(t): t.parsed_events(project.patterns, midi_dir=midi_dir, meter=project.meter()) for t in tracks}
     key = key_fifths(project.key)
     flats = bool(key and key[0] < 0)
 
     grid = None
     for _attempt in range(2):
-        parsed = {t.name: _track_items(events_by_track[t.name], t.instrument, flats, grid) for t in tracks}
+        parsed = {id(t): _track_items(events_by_track[id(t)], t.instrument, flats, grid) for t in tracks}
         tempo_map = [(_frac(b, grid), bpm) for b, bpm in
                      build_tempo_beat_map(project, tracks=tracks, events_by_track=events_by_track)]
         end = max([i.end for items, _ in parsed.values() for i in items] + [Fraction(0)])
@@ -1004,14 +1008,21 @@ def project_to_musicxml(project: "Song", only_audible: bool = True,
         times += [t for t, _ in tempo_map]
         for items, pedals in parsed.values():
             times += [i.start for i in items] + [i.end for i in items] + [t for t, _ in pedals]
-        wedges = {t.name: _track_wedges(events_by_track[t.name], grid) for t in tracks}
+        wedges = {id(t): _track_wedges(events_by_track[id(t)], grid) for t in tracks}
         times += [t for ws in wedges.values() for w in ws for t in w[:2]]
+        # le indicazioni spezzano le note e le pause nel punto in cui cadono
+        times += [_frac(ev.start, grid) for evs in events_by_track.values() for ev in evs
+                  if ev.kind in ("text", "harmony", "navigation")]
         divisions = _grid_divisions(times)
         if divisions:
             break
         grid = QUANT_GRID
     else:
         divisions = _grid_divisions(times) or QUANT_GRID
+    if divisions % 16 or divisions > 16:
+        # cio' che resta di una battuta si scrive con figure fino al '128 (1/32
+        # di quarto): ogni durata deve essere un numero intero di divisioni
+        divisions = divisions * 32 // math.gcd(divisions, 32)
 
     title = getattr(project, "title", "") or project.name
     creators = "".join(f'<creator type="{kind}">{escape(name)}</creator>'
@@ -1031,7 +1042,7 @@ def project_to_musicxml(project: "Song", only_audible: bool = True,
         instrument = track.instrument
         out.append(f'<score-part id="{pid}"><part-name>{escape(track.name)}</part-name>')
         if instrument.is_percussion:
-            used = list(dict.fromkeys(d for item in parsed[track.name][0] for d in item.drums))
+            used = list(dict.fromkeys(d for item in parsed[id(track)][0] for d in item.drums))
             ids: Dict[str, str] = {}
             for d in used:        # due nomi per lo stesso suono (rimshot, side_stick): id distinti
                 iid = f"{pid}-I{PERCUSSION_MAP.get(d, 38) + 1}"
@@ -1053,12 +1064,12 @@ def project_to_musicxml(project: "Song", only_audible: bool = True,
         out.append("</score-part>")
     out.append("</part-list>")
 
-    layout = _repeat_layout(measures, [r for t in tracks for r in _track_repeats(events_by_track[t.name], grid)],
-                            [parsed[t.name][0] for t in tracks])
+    layout = _repeat_layout(measures, [r for t in tracks for r in _track_repeats(events_by_track[id(t)], grid)],
+                            [parsed[id(t)][0] for t in tracks])
     key_changes = {t: key_fifths(k) for t, k in song_key_changes(project)}
     for n, track in enumerate(tracks, 1):
         pid = f"P{n}"
-        items, pedals = parsed[track.name]
+        items, pedals = parsed[id(track)]
         chromatic = getattr(track.instrument, "transposition", 0) or 0
         if chromatic and not track.instrument.is_percussion:
             items = _written_items(items, chromatic, bool(key and written_fifths(key[0], chromatic) < 0))
@@ -1101,7 +1112,7 @@ def project_to_musicxml(project: "Song", only_audible: bool = True,
                     _metronome_xml(bpm, units.get(t)), 1, sound=f'<sound tempo="{bpm}"/>')))
         for item in harmonies:
             directions.append(_Direction(item.start, _harmony_xml(*item.harmony)))
-        for t, symbol, bass in _track_harmonies(events_by_track[track.name], grid):
+        for t, symbol, bass in _track_harmonies(events_by_track[id(track)], grid):
             if chromatic and not is_drums:
                 from .chords import transpose_chord_root
                 symbol = transpose_chord_root(symbol, -chromatic)
@@ -1114,16 +1125,16 @@ def project_to_musicxml(project: "Song", only_audible: bool = True,
                     f"<dynamics><{mark}/></dynamics>", 1, placement="below")))
             for t, words in _swing_changes([i for i in items if i.voice == first_voice]):
                 directions.append(_Direction(t, _direction_xml(f"<words>{words}</words>", 1)))
-        for t, words in _track_texts(events_by_track[track.name], grid):
+        for t, words in _track_texts(events_by_track[id(track)], grid):
             directions.append(_Direction(t, _direction_xml(f"<words>{escape(words)}</words>", 1)))
-        for t, name in _track_navigation(events_by_track[track.name], grid):
+        for t, name in _track_navigation(events_by_track[id(track)], grid):
             inner = _NAVIGATION_XML.get(name) or f"<words>{escape(NAVIGATION_WORDS.get(name, name))}</words>"
             directions.append(_Direction(t, _direction_xml(inner, 1)))
         for t, kind in pedals:
             directions.append(_Direction(t, _direction_xml(
                 f'<pedal type="{kind}" line="yes"/>', len(clefs), placement="below")))
         if not is_drums:
-            directions += _wedge_directions(wedges[track.name], end)
+            directions += _wedge_directions(wedges[id(track)], end)
         directions.sort(key=lambda d: d.time)
 
         out.append(f'<part id="{pid}">')

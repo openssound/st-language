@@ -214,14 +214,14 @@ def project_to_abc(project: "Song", only_audible: bool = True,
     if tracks is None:
         tracks = project.audible_tracks() if only_audible else project.tracks
     tracks = [t for t in tracks if not t.is_audio]
-    events_by_track = {t.name: t.parsed_events(project.patterns, midi_dir=midi_dir, meter=project.meter()) for t in tracks}
+    events_by_track = {id(t): t.parsed_events(project.patterns, midi_dir=midi_dir, meter=project.meter()) for t in tracks}
     key = key_fifths(project.key)
     flats = bool(key and key[0] < 0)
     signature = key_alters(key[0] if key else 0)
 
     grid = None
     for _attempt in range(2):
-        parsed = {t.name: _track_items(events_by_track[t.name], t.instrument, flats, grid) for t in tracks}
+        parsed = {id(t): _track_items(events_by_track[id(t)], t.instrument, flats, grid) for t in tracks}
         tempo_map = [(_frac(b, grid), bpm) for b, bpm in
                      build_tempo_beat_map(project, tracks=tracks, events_by_track=events_by_track)]
         end = max([i.end for items, _ in parsed.values() for i in items] + [Fraction(0)])
@@ -233,12 +233,12 @@ def project_to_abc(project: "Song", only_audible: bool = True,
             break
         grid = QUANT_GRID
 
-    layout = _repeat_layout(measures, [r for t in tracks for r in _track_repeats(events_by_track[t.name], grid)],
-                            [parsed[t.name][0] for t in tracks])
+    layout = _repeat_layout(measures, [r for t in tracks for r in _track_repeats(events_by_track[id(t)], grid)],
+                            [parsed[id(t)][0] for t in tracks])
     voices: List[_Voice] = []
     score: List[str] = []
     for n, track in enumerate(tracks, 1):
-        items, _pedals = parsed[track.name]   # il pedale non e' nello standard ABC 2.1
+        items, _pedals = parsed[id(track)]   # il pedale non e' nello standard ABC 2.1
         _drop_repeated_harmonies(items)
         instrument = track.instrument
         drums = instrument.is_percussion
@@ -260,12 +260,12 @@ def project_to_abc(project: "Song", only_audible: bool = True,
             directions += [_Direction(t, f"[Q:1/4={bpm}]") for t, bpm in tempo_map if t > 0]
         directions += [_Direction(i.start, chord_symbol(*i.harmony)) for i in items if i.harmony]
         directions += [_Direction(t, chord_symbol(symbol, bass))
-                       for t, symbol, bass in _track_harmonies(events_by_track[track.name], grid)]
+                       for t, symbol, bass in _track_harmonies(events_by_track[id(track)], grid)]
         directions += [_Direction(t, '"^' + words.replace('"', "'") + '"')
-                       for t, words in _track_texts(events_by_track[track.name], grid)]
+                       for t, words in _track_texts(events_by_track[id(track)], grid)]
         directions += [_Direction(t, {"segno": "!segno!", "coda": "!coda!"}.get(name)
                                   or '"^' + NAVIGATION_WORDS.get(name, name) + '"')
-                       for t, name in _track_navigation(events_by_track[track.name], grid)]
+                       for t, name in _track_navigation(events_by_track[id(track)], grid)]
         if not drums:
             first_voice = min((i.voice for i in items), default=1)
             directions += [_Direction(t, f"!{mark}!") for t, mark in
