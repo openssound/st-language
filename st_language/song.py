@@ -16,7 +16,6 @@ proprio dell'applicazione.
 """
 
 import os
-import re
 import warnings
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -25,12 +24,13 @@ from typing import Dict, List, Optional
 from .instruments import (DEFAULT_INSTRUMENTS, InstrumentProfile, instrument_for, unknown_instrument_message,
                           unrecognized_header_message)
 from ._i18n import tr
-from .notation import (Event, Meter, NotationError, Pattern, COMMENT_MARK, parse_track_text, tokenize,
-                       upgrade_midi_refs, upgrade_pattern_state)
+from .notation import (Event, Meter, NotationError, Pattern, COMMENT_MARK, RE_PATTERN_NAME, find_references,
+                       parse_track_text, tokenize,
+                       upgrade_midi_refs, upgrade_pattern_state, validate_track_text)
 from .stfile import (
     RE_AMBIENTE, RE_AUDIO_HDR, RE_BOX_HDR, RE_EFFECTS_HDR, RE_INSTRUMENT_HDR, RE_KEY, RE_MASTER,
     RE_MASTER_CHAIN_HDR, RE_METRICA, RE_METRICA_LIST_HDR, RE_MIXER_HDR, RE_PATTERN_HDR, RE_SYNTH_HDR,
-    RE_TEMPO, RE_TEMPO_LIST_HDR, RE_TRACK_HDR, RE_TRACK_HDR_EXPLICIT, short_track_header, unrecognized_track_header,
+    RE_TEMPO, RE_TEMPO_LIST_HDR, RE_TRACK_HDR_EXPLICIT, short_track_header, unrecognized_track_header,
     RE_CONVERSION_HDR, conversion_blocks, parse_conversion_body, is_block_header,
     RE_PICKUP, RE_ST_VERSION, LANGUAGE_VERSION, parse_bpm, parse_pickup, instrument_blocks,
     _extract_box_blocks, _extract_named_blocks, _parse_bar_value_list, _parse_instrument_body,
@@ -248,6 +248,7 @@ def read_song(text: str, name: str = "ST") -> Song:
     current_name = current_instrument = None
     current_line = 0
     buffer: List[str] = []
+    outside: List[tuple] = []              # (riga, testo) fuori da ogni blocco
     track_lines: List[int] = []            # la riga dell'intestazione di ogni traccia
 
     def flush():
@@ -394,6 +395,8 @@ def read_song(text: str, name: str = "ST") -> Song:
             continue
         if mode:
             buffer.append(line)
+        else:
+            outside.append((number, line))
     if mode:
         flush()
 
@@ -405,11 +408,14 @@ def read_song(text: str, name: str = "ST") -> Song:
         if not part.is_audio:
             part.clips.append(Clip(box_name, upgrade_midi_refs(body), start_beat))
     _warn_duplicate_tracks(song, track_lines)
+    _warn_missing_tracks(song, lines)
+    _warn_lost_notation(song, outside)
     _read_conversions(song, lines)
     for part in song.tracks:
         if part.clips:
             part.text = flatten_clips_to_text(part.clips, song.patterns, part.instrument.default_octave,
                                               meter=song.meter())
+    song.file_warnings.sort(key=lambda w: w[0])
     return song
 
 
@@ -422,6 +428,63 @@ def _warn_duplicate_tracks(song: Song, track_lines: List[int]) -> None:
             song.file_warnings.append((line, tr("c'e' gia' una traccia «{name}»: suonano tutte e due, ma conviene "
                                                 "darle un altro nome", name=part.name)))
         seen.add(part.name)
+
+
+def _warn_missing_tracks(song: Song, lines: List[str]) -> None:
+    """Un avviso per i blocchi Mixer e Box di una traccia che non c'e'."""
+    names = {part.name for part in song.tracks}
+    for number, line in enumerate(lines, 1):
+        for word, header_re in (("Mixer", RE_MIXER_HDR), ("Box", RE_BOX_HDR)):
+            m = header_re.match(line.strip())
+            if m and m.group(1).strip() not in names:
+                song.file_warnings.append((number, tr("{block} {name}: la traccia non esiste, si ignora",
+                                                      block=word, name=m.group(1).strip())))
+
+
+def _warn_lost_notation(song: Song, outside: List[tuple]) -> None:
+    """Un avviso dove il testo fuori dai blocchi, che si ignora, si legge
+    come notazione: quasi sempre una riga vuota ha chiuso la traccia prima
+    del previsto. Il testo libero ("Strofa allegra") non da' avvisi."""
+    def is_notation(text: str) -> bool:
+        try:
+            return bool(tokenize(text)) and validate_track_text(text, song.patterns)[0]
+        except NotationError:
+            return False
+
+    k = 0
+    while k < len(outside):
+        end = k + 1
+        while end < len(outside) and outside[end][0] == outside[end - 1][0] + 1:
+            end += 1
+        chunk = outside[k:end]
+        # tutto il tratto (un blocco di voci puo' stare su piu' righe) o una sua riga
+        found = chunk[0][0] if is_notation("\n".join(text for _n, text in chunk)) else next(
+            (number for number, text in chunk if is_notation(text)), None)
+        if found is not None:
+            song.file_warnings.append((found, tr("note fuori da ogni traccia, si ignorano: una riga vuota "
+                                                 "chiude il blocco che la precede")))
+        k = end
+
+
+def unused_pattern_errors(song: Song) -> List[tuple]:
+    """[(nome, messaggio)] dei pattern con un errore che nessuna traccia
+    richiama, nemmeno attraverso altri pattern: quelli richiamati danno
+    l'errore nella traccia."""
+    used: set = set()
+    texts = [part.text for part in song.tracks if not part.is_audio]
+    while texts:
+        for ref in find_references(texts.pop()):
+            m = RE_PATTERN_NAME.match(ref.token)
+            if ref.kind == "pattern" and m and m.group(1) in song.patterns and m.group(1) not in used:
+                used.add(m.group(1))
+                texts.append(" ".join(song.patterns[m.group(1)].tokens))
+    out = []
+    for name in song.patterns:
+        if name not in used:
+            ok, message = validate_track_text(f"%{name}", song.patterns, meter=song.meter())
+            if not ok:
+                out.append((name, message))
+    return out
 
 
 # Dalla 2.12 quello che un pattern scrive (griglia, velocity, swing,

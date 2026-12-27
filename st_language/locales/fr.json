@@ -208,5 +208,8 @@
  "numero non valido: {value}": "nombre non valide : {value}",
  "canale fuori range (0-{0}): {value}": "canal hors limites (0-{0}) : {value}",
  "durata negativa: {value}": "durée négative : {value}",
- "posizione oltre la fine di un file MIDI: {value}": "position au-delà de la fin d'un fichier MIDI : {value}"
+ "posizione oltre la fine di un file MIDI: {value}": "position au-delà de la fin d'un fichier MIDI : {value}",
+ "Troppe ripetizioni: per esteso il testo supera {0} elementi": "Trop de répétitions : développé, le texte dépasse {0} éléments",
+ "{block} {name}: la traccia non esiste, si ignora": "{block} {name} : la piste n'existe pas, ignoré",
+ "note fuori da ogni traccia, si ignorano: una riga vuota chiude il blocco che la precede": "notes en dehors de toute piste, ignorées : une ligne vide ferme le bloc qui la précède"
 }

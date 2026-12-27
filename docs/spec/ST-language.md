@@ -1586,7 +1586,17 @@ version if it gives the same result for every case.
   in an MTXT file;
 - a tempo list that does not start at bar 1 also writes the song tempo at
   the start of the MIDI, MTXT and MusicXML files;
-- MusicXML: bars with incomplete tuplets always have their full length.
+- MusicXML: bars with incomplete tuplets always have their full length;
+- `check` also warns about notes outside any track (usually after an empty
+  line), `Mixer` and `Box` blocks of a missing track and errors in
+  patterns no track uses; `--time` and `--tempo` refuse values that are
+  not a meter or a tempo;
+- the reference implementation refuses a text that groups, patterns and
+  functions expand to more than 250,000 items, instead of exhausting the
+  memory;
+- `relative_text` no longer changes notes when `rel:`, `abs:` or `key=` is
+  inside a repeated group, or `key=` comes before `.step` and the like;
+- long scores are written much faster.
 
 **2.13** — abbreviations of the drum names (`bd`, `hh`, `sn`, section 9.5)
 and the sharp symbol `♯`, accepted wherever `#` is (section 5). The

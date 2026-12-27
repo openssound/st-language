@@ -31,6 +31,7 @@ la stanghetta proseguono legate nella battuta successiva.
 import dataclasses
 import datetime
 import math
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
@@ -689,6 +690,29 @@ def _beat_group(num: int, den: int) -> Fraction:
     return Fraction(1)
 
 
+def _items_by_measure(items: List[_Item], measures) -> List[List[_Item]]:
+    """Per ogni battuta di 'measures' gli attacchi di una voce (in ordine e
+    senza sovrapposizioni, vedi _monophonic) che vi suonano: una passata
+    sola, invece di cercarli fra tutti a ogni battuta."""
+    out: List[List[_Item]] = [[] for _ in measures]
+    first = 0
+    for item in items:
+        while first < len(measures) and measures[first][0] + measures[first][1] <= item.start:
+            first += 1
+        k = first
+        while k < len(measures) and measures[k][0] < item.end:
+            out[k].append(item)
+            k += 1
+    return out
+
+
+def _directions_by_measure(directions: List[_Direction], measures) -> List[List[_Direction]]:
+    """Le indicazioni (in ordine di tempo) di ogni battuta."""
+    times = [d.time for d in directions]
+    return [directions[bisect_left(times, start):bisect_left(times, start + length)]
+            for start, length, _num, _den in measures]
+
+
 def _staff_entries(items: List[_Item], directions: List[_Direction], m_start: Fraction,
                    m_len: Fraction, num: int, den: int) -> List[_Entry]:
     """Note, pause e indicazioni di un pentagramma in una battuta."""
@@ -1137,6 +1161,10 @@ def project_to_musicxml(project: "Song", only_audible: bool = True,
             directions += _wedge_directions(wedges[id(track)], end)
         directions.sort(key=lambda d: d.time)
 
+        directions_in = _directions_by_measure(directions, measures)
+        items_in = [{v: _items_by_measure(v_items, measures) for v, v_items in voices.items()}
+                    for voices in staff_voices]
+
         out.append(f'<part id="{pid}">')
         previous_sig = None
         for number, (m_index, bar_marks) in enumerate(layout, 1):
@@ -1178,21 +1206,22 @@ def project_to_musicxml(project: "Song", only_audible: bool = True,
             written = False
             for s, voices in enumerate(staff_voices, 1):
                 m_end = m_start + m_len
-                active = [v for n_v, (v, v_items) in enumerate(voices.items())
-                          if n_v == 0 or any(i.start < m_end and i.end > m_start for i in v_items)]
+                bar_items = {v: by_measure[m_index] for v, by_measure in items_in[s - 1].items()}
+                active = [v for n_v, v in enumerate(voices) if n_v == 0 or bar_items[v]]
                 for n_v, v in enumerate(active):
                     if written:
                         out.append(f"<backup><duration>{int(m_len * divisions)}</duration></backup>")
                     written = True
-                    staff_dirs = directions if (s == 1 and n_v == 0) else []
+                    first_voice_here = s == 1 and n_v == 0
+                    bar_dirs = directions_in[m_index] if first_voice_here else []
                     stem = None if len(active) == 1 else ("up" if n_v == 0 else "down")
                     xml_voice = (s - 1) * 4 + n_v + 1
-                    for entry in _staff_entries(voices[v], staff_dirs, m_start, m_len, num, den):
+                    for entry in _staff_entries(bar_items[v], bar_dirs, m_start, m_len, num, den):
                         out.append(_entry_xml(entry, divisions, xml_voice, s,
                                               drum_ids_by_part.get(pid, {}), stem))
-                    if number == len(layout):
+                    if number == len(layout) and first_voice_here:
                         # cio' che finisce col brano (una forcella) va dopo l'ultima nota
-                        out += [d.xml for d in staff_dirs if d.time >= m_end]
+                        out += [d.xml for d in directions if d.time >= m_end]
             if right_bar:
                 out.append(right_bar)
             out.append("</measure>")

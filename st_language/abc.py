@@ -23,8 +23,8 @@ from fractions import Fraction
 from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from .instruments import PERCUSSION_MAP
-from .musicxml import (QUANT_GRID, _Direction, _Entry, _Item, _clefs, _drop_repeated_harmonies,
-                       _dynamic_changes, _frac, _grid_divisions, _mark_lyrics, _measures, _monophonic,
+from .musicxml import (QUANT_GRID, _Direction, _Entry, _Item, _clefs, _directions_by_measure, _drop_repeated_harmonies,
+                       _dynamic_changes, _frac, _grid_divisions, _items_by_measure, _mark_lyrics, _measures, _monophonic,
                        _repeat_layout, _spell_midi, _staff_entries, _track_harmonies, _track_items,
                        _track_navigation, _track_repeats, _track_texts, _item_syllables, key_fifths,
                        song_key_changes, NAVIGATION_WORDS)
@@ -321,12 +321,14 @@ def project_to_abc(project: "Song", only_audible: bool = True,
         syllables: Dict[int, List[str]] = {n: [] for n in voice.verses}
         previous_sig = (measures[0][2], measures[0][3])
         voice_signature = signature
+        items_in = _items_by_measure(voice.items, measures)
+        directions_in = _directions_by_measure(voice.directions, measures)
         for number, (m_index, marks) in enumerate(layout, 1):
             m_start, m_len, num, den = measures[m_index]
             changes_key = m_start in key_changes and number > 1 and not voice.drums
             if changes_key:
                 voice_signature = key_alters(key_fifths(key_changes[m_start])[0])
-            entries = _staff_entries(voice.items, voice.directions, m_start, m_len, num, den)
+            entries = _staff_entries(items_in[m_index], directions_in[m_index], m_start, m_len, num, den)
             text, bar_syllables = _measure_text(entries, voice, voice_signature)
             if (num, den) != previous_sig:
                 text = f"[M:{num}/{den}] " + text

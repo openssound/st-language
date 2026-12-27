@@ -60,3 +60,7 @@ include-package-data = false
 
 [tool.setuptools.package-data]
 st_language = ["locales/*.json"]
+
+# Solo gli errori veri, non lo stile.
+[tool.ruff.lint]
+select = ["E9", "F"]

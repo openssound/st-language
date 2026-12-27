@@ -12,8 +12,7 @@ from math import gcd
 from typing import Dict, List, Optional, Tuple
 
 from ._i18n import tr
-from .chords import pitch_to_midi
-from .notation import (BAR_CHECK, Event, NotationError, Pattern, PitchRewriter, RE_MIDI_REF, RE_NAVIGATION,
+from .notation import (Event, NotationError, Pattern, PitchRewriter, RE_MIDI_REF, RE_NAVIGATION,
                        RE_PATTERN_REF, RE_RAMP_DOWN, RE_RAMP_UP, RE_REPEAT_GROUP, RE_TEMPO_SET, RE_TRANSPOSE,
                        RE_VOICES, RESET_TOKEN, _is_repeat_token, _is_rest, _is_stateless, _resolve_midi_ref,
                        _state_slot, _STATE_SLOTS, grid_value_beats, key_signature_alters, note_value_beats,

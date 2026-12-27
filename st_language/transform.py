@@ -14,10 +14,10 @@ from fractions import Fraction
 from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
 from ._i18n import tr
-from .chords import PITCH_CLASS, _canonical_quality, midi_to_pitch, pitch_to_midi
+from .chords import PITCH_CLASS, _canonical_quality, pitch_to_midi
 from .notation import (DYNAMICS_TO_VELOCITY, Event, NotationError, Pattern, TRANSPOSE_RANGE, _PitchState,
                        _parse_tokens_exact, _transpose_chord, _transpose_key_name, arpeggio_choice,
-                       expand_patterns, grid_value_beats, key_signature_alters, note_value_beats, spell_midi,
+                       check_expansion, expand_patterns, key_signature_alters, note_value_beats, spell_midi,
                        tokenize)
 
 SCALE_LETTERS = "cdefgab"
@@ -333,6 +333,7 @@ def _do_sequence(events, end, ctx, n, passo):
     _reject_tempo(events, ctx, "sequence")
     if n < 1:
         raise NotationError(tr(".sequence: il numero di presentazioni va da 1 in su"), ctx.token)
+    check_expansion(max(1, len(events)) * n, ctx.token)
     out: List[Event] = []
     for k in range(n):
         part = copy.deepcopy(events)
@@ -421,6 +422,7 @@ def arpeggiate(ev: Event, kind: str, grid: Fraction, instrument, key: str = "") 
     pitches = _chord_pitches(ev, instrument, key)
     order = _arpeggio_order(kind, len(pitches))
     start, total = _exact(ev.start), _exact(ev.duration)
+    check_expansion(int(total / grid))
     out: List[Event] = []
     position = Fraction(0)
     while position < total:
@@ -459,6 +461,7 @@ def expand_arpeggios(events: List[Event], instrument, keep_keys: bool = False) -
         if not keep_keys:
             for note in notes:
                 note.key = None
+        check_expansion(len(out) + len(notes))
         out.extend(notes)
     return out
 
@@ -477,6 +480,7 @@ def _do_arpeggio(events, end, ctx, choice=("up", None)):
             raise NotationError(tr("Scegli fra accordo spezzato (.arpeggio) e accordo rullato ($arp)"), ctx.token)
         else:
             out.extend(arpeggiate(ev, kind, grid or ctx.grid, ctx.instrument, ev.key or ctx.key or ""))
+            check_expansion(len(out), ctx.token)
     return out, end
 
 
@@ -781,6 +785,7 @@ def expand_reference(tok: str, patterns: Dict[str, Pattern], default_octave: int
     for step in reference.steps:
         events, end = apply_steps(events, end, [step], ctx)
         stages.append((step, _without_keys(events)))
+    check_expansion(max(1, len(events)) * reference.mult, tok)
     result: List[Event] = []
     for k in range(reference.mult):
         for ev in stages[-1][1]:

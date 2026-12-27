@@ -1653,7 +1653,16 @@ cambia:
   per i valori sbagliati in un file MTXT;
 - una lista di tempi che non parte dalla battuta 1 scrive anche il tempo
   del brano all'inizio dei file MIDI, MTXT e MusicXML;
-- MusicXML: le battute con tuplet incomplete hanno sempre la durata intera.
+- MusicXML: le battute con tuplet incomplete hanno sempre la durata intera;
+- `check` avvisa anche per le note fuori da ogni traccia (di solito dopo una
+  riga vuota), i blocchi `Mixer` e `Box` di una traccia che non c'e' e gli
+  errori nei pattern che nessuna traccia richiama; `--time` e `--tempo`
+  rifiutano i valori che non sono una metrica o un tempo;
+- l'implementazione di riferimento rifiuta un testo che gruppi, pattern e
+  funzioni portano oltre 250.000 elementi, invece di esaurire la memoria;
+- `relative_text` non cambia piu' le note quando `rel:`, `abs:` o `key=`
+  sta dentro un gruppo ripetuto, o `key=` viene prima di `.step` e simili;
+- le partiture lunghe si scrivono molto piu' in fretta.
 
 **2.13** — abbreviazioni dei nomi delle percussioni (`bd`, `hh`, `sn`,
 sezione 9.5) e simbolo del diesis `♯`, accettato dove si accetta `#`

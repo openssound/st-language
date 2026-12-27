@@ -859,11 +859,12 @@ class PitchRewriter:
                 self.src, self.dst = src.copy(), dst.copy()
                 voices.append(" ".join(t for t in (self(t) for t in tokenize(voice)) if t))
             self.src, self.dst = src, dst
+            if not any(voices):
+                return ""                # c'erano solo comandi tolti: un blocco vuoto non e' valido
             return "{ " + " ; ".join(voices) + " }"
         m = RE_REPEAT_GROUP.match(tok)
         if m:
-            mult_s, inner = m.groups()
-            return f"{mult_s}(" + " ".join(t for t in (self(t) for t in tokenize(inner)) if t) + ")"
+            return self._group(m.group(1), tokenize(m.group(2)))
         m = RE_PITCH_MODE.match(tok)
         if m:
             self.src.set_relative(m.group(1) == "rel")
@@ -918,6 +919,9 @@ class PitchRewriter:
             # dopo le funzioni: l'asse di .invert(e*5) e le altre restano come sono
             if self.keep_reference_key and self.src.key_name:
                 return f"{tok}\x01{self.src.key_name}"
+            if self.to_relative and self.src.key_name != self.to_key and self._RE_DIATONIC.search(tok):
+                # i gradi si contano nella tonalita' del testo di partenza, che nel nuovo cambia
+                return f"key={self.src.key_name or 'off'} {tok} key={self.to_key or 'off'}"
             if not self.semitones:
                 return tok
             m = re.search(r"([+-]\d+)$", tok)
@@ -957,6 +961,34 @@ class PitchRewriter:
             return ">".join(points) + value
         return self._atom(base) + value
 
+    def _group(self, mult_s: str, tokens: List[str]) -> str:
+        """Un gruppo N( ). Ogni ripetizione riparte dalla nota da cui e'
+        partita la prima, ma col modo e la tonalita' lasciati da quella prima:
+        se cosi' il corpo riscritto cambia, la prima si scrive a parte."""
+        mult = int(mult_s or 1)
+        if mult == 0:
+            return f"{mult_s}(" + " ".join(tokens) + ")"
+
+        def body() -> str:
+            return " ".join(t for t in (self(t) for t in tokens) if t)
+
+        def mode(state: _PitchState) -> tuple:
+            return state.relative, state.alters, state.key_name
+
+        start = self.src.ref, self.dst.ref
+        before = mode(self.src), mode(self.dst)
+        first = body()
+        if mult == 1 or (mode(self.src), mode(self.dst)) == before:
+            return f"{mult_s}({first})"
+        src, dst = self.src.copy(), self.dst.copy()
+        self.src.ref, self.dst.ref = start
+        if body() == first:
+            return f"{mult_s}({first})"
+        self.src, self.dst = src, dst
+        self.src.ref = start[0]
+        return f"({first}) {mult - 1 if mult > 2 else ''}({body()})"
+
+    _RE_DIATONIC = re.compile(r"\.(?:step|grado|sequence|progressione|canon|canone|thirds|terze)\b")
     _block_refs: List[tuple] = []
 
     def _atom(self, tok: str) -> str:
@@ -1139,6 +1171,23 @@ def upgrade_midi_refs(text: str, midi_dir: Optional[str] = None) -> str:
     return "".join(part if k % 2 else _BARE_REF_IN_TEXT.sub(repl, part) for k, part in enumerate(parts))
 
 
+# Quanto puo' diventare lungo un testo svolgendo richiami, gruppi e funzioni:
+# oltre, qualche riga di richiami annidati esaurirebbe la memoria.
+MAX_EXPANSION = 250_000
+
+
+def check_expansion(count: int, tok: str = "") -> None:
+    """NotationError se 'count' (token o eventi svolti) supera MAX_EXPANSION."""
+    if count > MAX_EXPANSION:
+        raise NotationError(tr("Troppe ripetizioni: per esteso il testo supera {0} elementi", MAX_EXPANSION), tok)
+
+
+def _expanded_size(tokens: List[str]) -> int:
+    """Quanti token sono, contando quelli dentro i blocchi di voci (al piu'
+    uno ogni due caratteri)."""
+    return sum(1 + len(t) // 2 if t.startswith("{") else 1 for t in tokens)
+
+
 def _expand_transform(tok: str, patterns: Dict[str, Pattern], midi_dir: Optional[str], default_octave: int,
                       depth: int) -> List[str]:
     """Un richiamo con funzioni: il pattern svolto fra due segni, xf
@@ -1160,6 +1209,7 @@ def _expand_transform(tok: str, patterns: Dict[str, Pattern], midi_dir: Optional
     push = f"{_MARK}push:{semitones}" if semitones else f"{_MARK}push"
     once = [f"{_MARK}xf:{semitones}:{tok[reference.steps[first].start:]}", push, f"{_MARK}save", *body,
             f"{_MARK}restore", f"{_MARK}pop", f"{_MARK}xe"]
+    check_expansion(_expanded_size(once) * reference.mult, tok)
     return once * reference.mult
 
 
@@ -1169,11 +1219,20 @@ def expand_patterns(tokens: List[str], patterns: Dict[str, Pattern],
     if _depth > 32:
         raise NotationError(tr("Riferimento a pattern o file MIDI troppo profondo o ciclico"))
     out = []
+    size = 0                 # i token venuti da richiami e gruppi
+
+    def grow(body: List[str], mult: int, tok: str) -> None:
+        nonlocal size
+        size += (_expanded_size(body) + 4) * max(mult, 1)
+        check_expansion(size, tok)
+
     for t in tokens:
         if t.startswith("%") or t[:1].isdigit():
             from .transform import is_transform_reference
             if is_transform_reference(t):
-                out.extend(_expand_transform(t, patterns, midi_dir, default_octave, _depth))
+                body = _expand_transform(t, patterns, midi_dir, default_octave, _depth)
+                grow(body, 1, t)
+                out.extend(body)
                 continue
         m = RE_PATTERN_REF.match(t)
         if m:
@@ -1189,6 +1248,7 @@ def expand_patterns(tokens: List[str], patterns: Dict[str, Pattern],
             # tonalita'), qualunque sia il modo della traccia che lo usa; la
             # trasposizione in vigore, invece, lo accompagna (piu' la sua)
             push = f"{_MARK}push:{semitones}" if semitones else f"{_MARK}push"
+            grow(body, mult, t)
             # 2.12: griglia, velocity, swing e spostamento del pattern finiscono
             # con lui (a ogni ripetizione), come quelli di una voce
             out.extend([push] + ([f"{_MARK}save"] + body + [f"{_MARK}restore"]) * mult + [f"{_MARK}pop"])
@@ -1199,6 +1259,8 @@ def expand_patterns(tokens: List[str], patterns: Dict[str, Pattern],
             mult_s, name_path, offset = m.groups()
             mult = int(mult_s) if mult_s else 1
             body = _resolve_midi_ref(name_path, midi_dir, t)
+            if mult > 1:
+                grow(body, mult, t)
             semitones = int(offset) if offset else 0
             if semitones:
                 if not TRANSPOSE_RANGE[0] <= semitones <= TRANSPOSE_RANGE[1]:
@@ -1220,6 +1282,8 @@ def expand_patterns(tokens: List[str], patterns: Dict[str, Pattern],
             parts = [" ".join(expand_patterns(tokenize(v), patterns, midi_dir, default_octave, _depth + 1))
                      for v in split_voices(m.group(1))]
             out.append("{" + " ; ".join(parts) + "}")
+            if out[-1] != t:
+                grow(out[-1:], 1, t)
             continue
 
         m = RE_REPEAT_GROUP.match(t)
@@ -1228,6 +1292,7 @@ def expand_patterns(tokens: List[str], patterns: Dict[str, Pattern],
             mult = int(mult_s) if mult_s else 1
             inner_tokens = tokenize(inner)
             body = expand_patterns(inner_tokens, patterns, midi_dir, default_octave, _depth + 1)
+            grow(body, mult, t)
             if mult < 2:
                 out.extend(body * mult)
                 continue
@@ -1878,6 +1943,7 @@ def _parse_tokens_exact(tokens: List[str], default_octave: int = 4,
                           instrument=instrument, grid=grid_beats)
         steps = parse_reference("%x" + chain).steps
         result, length = apply_steps(sub_events, sub_end, steps, context)
+        check_expansion(len(events) + len(result), tok)
         control_ends = []
         for ev in result:
             ev.start = float(Fraction(ev.start).limit_denominator(10 ** 6) + cursor)
@@ -2074,6 +2140,8 @@ def _parse_tokens_exact(tokens: List[str], default_octave: int = 4,
                         ev.start += float(cursor)
                         if ev.kind == "control":
                             control_ends.append((ev.start + ev.duration, ev.name, ev.value))
+                    check_expansion(len(events) + len(sub_events) if any(
+                        t.startswith(f"{_MARK}xf:") for t in voice_tokens) else 0)
                     events.extend(sub_events)
                     longest = max(longest, sub_end)
                     checks.append([a for t, (a, _) in zip(voice_tokens, voice_ranges) if t == BAR_CHECK])
@@ -2426,9 +2494,12 @@ def _is_stateless(tok: str) -> bool:
     return tok in (BAR_CHECK, "SON", "SOFF") or is_lyric(tok) or any(rx.match(tok) for rx in _STATELESS_RES)
 
 
-def _state_effect(tokens: List[str], patterns: Dict[str, Pattern], seen: Tuple[str, ...] = ()) -> Tuple[set, dict]:
+def _state_effect(tokens: List[str], patterns: Dict[str, Pattern], seen: Tuple[str, ...] = (),
+                  cache: Optional[dict] = None) -> Tuple[set, dict]:
     """(stati che i token usano prima di scriverli, ultimo token che scrive
-    ogni stato) con la regola di prima della 2.12."""
+    ogni stato) con la regola di prima della 2.12. 'cache': i pattern gia'
+    guardati, che si richiamano anche molte volte."""
+    cache = {} if cache is None else cache
     reads: set = set()
     sets: dict = {}
 
@@ -2446,15 +2517,17 @@ def _state_effect(tokens: List[str], patterns: Dict[str, Pattern], seen: Tuple[s
             sets.update(_STATE_DEFAULTS)
         elif ref and ref.group(2) in patterns:
             if ref.group(2) not in seen:
-                inner_reads, inner_sets = _state_effect(patterns[ref.group(2)].tokens, patterns,
-                                                        seen + (ref.group(2),))
+                name = ref.group(2)
+                if name not in cache:
+                    cache[name] = _state_effect(patterns[name].tokens, patterns, seen + (name,), cache)
+                inner_reads, inner_sets = cache[name]
                 read(inner_reads)
                 sets.update(inner_sets)
         elif voices:
             for voice in split_voices(voices.group(1)):
-                read(_state_effect(tokenize(voice), patterns, seen)[0])
+                read(_state_effect(tokenize(voice), patterns, seen, cache)[0])
         elif group:
-            inner_reads, inner_sets = _state_effect(tokenize(group.group(2)), patterns, seen)
+            inner_reads, inner_sets = _state_effect(tokenize(group.group(2)), patterns, seen, cache)
             read(inner_reads)
             sets.update(inner_sets)
         elif _is_rest(tok):
@@ -2578,11 +2651,16 @@ def _expanded_ranges(text: str, patterns: Dict[str, Pattern], midi_dir: Optional
     raw = tokenize_spans(text)
     expanded: List[str] = []
     origins: List[int] = []
+    size = 0
     for i, (tok, _, _) in enumerate(raw):
         try:
             body = expand_patterns([tok], patterns, midi_dir=midi_dir, default_octave=default_octave)
         except (NotationError, ValueError):
             body = []
+        if body != [tok]:
+            size += _expanded_size(body)
+            if size > MAX_EXPANSION:
+                body = []
         expanded.extend(body)
         origins.extend([i] * len(body))
     expanded, origins = expand_repeats(expanded, origins, lenient=True)
@@ -2699,6 +2777,7 @@ class ReferenceSpan(NamedTuple):
 
 
 _RE_REFERENCE_START = re.compile(r"^\d*%\w*")
+RE_PATTERN_NAME = re.compile(r"^\d*%(\w+)")      # il nome in un richiamo, con o senza funzioni
 _RE_LOOSE_REFERENCE = re.compile(r"(?<![\w%&])\d*%\w*[^\s|]*")
 
 

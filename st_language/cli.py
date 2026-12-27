@@ -19,7 +19,9 @@ stcheck, st2mid, st2musicxml, st2abc, st2mtxt.
 
 import argparse
 import json
+import math
 import os
+import re
 import sys
 from dataclasses import asdict
 from typing import List, Optional
@@ -27,7 +29,7 @@ from typing import List, Optional
 from . import __version__
 from ._i18n import set_language, tr
 from .notation import NotationError, notation_warnings, validate_track_text
-from .song import Song, load_song, text_to_song, upgrade_song_text
+from .song import Song, load_song, text_to_song, unused_pattern_errors, upgrade_song_text
 from .stfile import parse_bpm
 
 
@@ -45,7 +47,18 @@ def _read(source: str, instrument: str, tempo: Optional[float], time_sig: Option
 def tempo(raw: str):
     """--tempo: intero o coi decimali, come Tempo: nel file (argparse ne usa
     il nome nel messaggio d'errore: "invalid tempo value")."""
-    return parse_bpm(raw)
+    bpm = parse_bpm(raw)
+    if not (math.isfinite(bpm) and bpm > 0):
+        raise ValueError(raw)
+    return bpm
+
+
+def meter(raw: str) -> str:
+    """--time: una metrica N/D senza zeri ("invalid meter value" altrimenti)."""
+    m = re.match(r"^\s*(\d+)\s*/\s*(\d+)\s*$", raw)
+    if not m or not int(m.group(1)) or not int(m.group(2)):
+        raise ValueError(raw)
+    return f"{int(m.group(1))}/{int(m.group(2))}"
 
 
 def _line_col(text: str, offset: int):
@@ -59,6 +72,8 @@ def check(song: Song, source: Optional[str] = None) -> int:
     errors = 0
     for line, message in song.file_warnings:
         print(f"{source or song.name}:{line}: {tr('avviso')}: {message}")
+    for name, message in unused_pattern_errors(song):
+        print(f"Pattern %{name}: {tr('avviso')}: {message}")
     for part in song.tracks:
         if part.is_audio:
             continue
@@ -109,7 +124,7 @@ def main(argv: Optional[List[str]] = None, command: Optional[str] = None) -> int
     parser.add_argument("-o", "--output", help=tr("file di uscita (con un solo file in ingresso)"))
     parser.add_argument("--instrument", default="Piano", help=tr("strumento per i file di sola notazione"))
     parser.add_argument("--tempo", type=tempo, help=tr("tempo in BPM (sostituisce quello del file)"))
-    parser.add_argument("--time", dest="time_sig", help=tr("metrica, es. 3/4 (sostituisce quella del file)"))
+    parser.add_argument("--time", dest="time_sig", type=meter, help=tr("metrica, es. 3/4 (sostituisce quella del file)"))
     parser.add_argument("--lang", help=tr("lingua dei messaggi: it, en, fr, es"))
     parser.add_argument("--style", choices=["symbols", "ascii"], default="symbols",
                         help=tr("per 'accidentals': ♭ ♯ (symbols) o b # (ascii)"))

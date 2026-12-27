@@ -5,7 +5,6 @@ nota o accordo, nome esistente.
 """
 
 import os
-import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
