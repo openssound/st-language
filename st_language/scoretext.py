@@ -25,7 +25,6 @@ from .chords import CHORD_QUALITIES, midi_to_pitch, pitch_to_midi
 from .instruments import (DEFAULT_INSTRUMENTS, PERCUSSION_MAP, InstrumentProfile, gm_instrument_catalog, instrument_for,
                           normalize_instrument_name)
 from .notation import MAX_EXPANSION, NotationError, parse_track_text
-from .stfile import LANGUAGE_VERSION
 
 BARS_PER_LINE = 4
 DYNAMICS = {"pppp": 10, "ppp": 23, "pp": 36, "p": 49, "mp": 62, "mf": 75, "f": 88, "ff": 101, "fff": 114,
@@ -1281,7 +1280,7 @@ def _copy_part(part: ScorePart) -> ScorePart:
 
 
 def _header(score: Score, timeline: _Timeline, order: List[int]) -> List[str]:
-    lines = ["ST: " + ".".join(str(n) for n in LANGUAGE_VERSION)]
+    lines = ["ST: 2.13"]        # l'ultima versione che ha cambiato il linguaggio: la leggono anche i lettori 2.13
     for keyword, value in (("Titolo", score.title), ("Autore", score.composer), ("Parole", score.lyricist)):
         if one_line(value):
             lines.append(f"{keyword}: {one_line(value)}")

@@ -1,6 +1,6 @@
 # ST-language Specification
 
-**Version 2.13** · Reference implementation: the `st_language` Python
+**Version 2.14** · Reference implementation: the `st_language` Python
 library (this repository) · Italian version: [ST-language.it.md](ST-language.it.md)
 
 © 2026 Sergio Scolaro. This specification is licensed under the
@@ -1290,7 +1290,7 @@ the file.
 
 | Line | Meaning |
 | --- | --- |
-| `ST: 2.13` | version of the language the file is written in |
+| `ST: 2.14` | version of the language the file is written in |
 | `Tempo: 120 BPM` | tempo (also with decimals: `Tempo: 101.4 BPM`) |
 | `Tempo: 1: 120, 5: 140` | tempo per bar (bar: bpm, …; `1: 96.5, 2: 98.25`) |
 | `Metrica: 3/4` | meter |
@@ -1567,8 +1567,8 @@ version if it gives the same result for every case.
 
 ## Appendix A: changes
 
-**After 2.13** (not yet released) — corrections and import, the language is
-unchanged:
+**2.14** — corrections and import, the language is unchanged (no file needs
+to declare `ST: 2.14`):
 
 - MusicXML (`.musicxml`, `.xml`, `.mxl`) and ABC scores can be imported:
   `st-language import`, `from_musicxml`, `from_abc`, `musicxml_to_text`,

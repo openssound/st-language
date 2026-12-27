@@ -1,6 +1,6 @@
 # Specifica di ST-language
 
-**Versione 2.13** · Implementazione di riferimento: la libreria Python
+**Versione 2.14** · Implementazione di riferimento: la libreria Python
 `st_language` (questo repository) · Versione inglese, di riferimento in
 caso di differenze: [ST-language.md](ST-language.md)
 
@@ -1333,7 +1333,7 @@ libero). I lettori saltano il segno iniziale (BOM) in testa al file.
 
 | Riga | Significato |
 | --- | --- |
-| `ST: 2.12` | versione del linguaggio in cui e' scritto il file |
+| `ST: 2.14` | versione del linguaggio in cui e' scritto il file |
 | `Tempo: 120 BPM` | tempo (anche coi decimali: `Tempo: 101.4 BPM`) |
 | `Tempo: 1: 120, 5: 140` | tempo per battuta (battuta: bpm, …; `1: 96.5, 2: 98.25`) |
 | `Metrica: 3/4` | metrica |
@@ -1633,8 +1633,8 @@ caso.
 
 ## Appendice A: modifiche
 
-**Dopo la 2.13** (non ancora pubblicata) — correzioni e importazione, il
-linguaggio non cambia:
+**2.14** — correzioni e importazione, il linguaggio non cambia (nessun file
+ha bisogno di dichiarare `ST: 2.14`):
 
 - si importano le partiture MusicXML (`.musicxml`, `.xml`, `.mxl`) e ABC:
   `st-language import`, `from_musicxml`, `from_abc`, `musicxml_to_text`,
