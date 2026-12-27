@@ -40,7 +40,7 @@ from .accidentals import (  # noqa: F401
 from .scoretext import ScoreImportError  # noqa: F401
 from .instruments import PERCUSSION_ALIASES, percussion_name, percussion_short_name  # noqa: F401
 
-__version__ = "2.14.0"
+__version__ = "2.14.1"
 
 __all__ = [
     "BarIssue", "Clip", "Event", "Meter", "NotationError", "Part", "Pattern", "Song", "check", "check_bar_lines",

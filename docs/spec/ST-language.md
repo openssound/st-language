@@ -1567,6 +1567,10 @@ version if it gives the same result for every case.
 
 ## Appendix A: changes
 
+**2.14.1** — library only, the language is unchanged: with 2.14.0 the
+versions of SoundText that replace an internal function of the library could
+not open songs from before 2.12 that use patterns.
+
 **2.14** — corrections and import, the language is unchanged (no file needs
 to declare `ST: 2.14`):
 

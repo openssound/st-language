@@ -239,3 +239,18 @@ def test_every_musicxml_bar_has_its_full_length(body):
 
 def test_simple_scores_keep_their_divisions():
     assert re.search(r"<divisions>16</divisions>", project_to_musicxml(st.read_song("Flute:\n  4: c 8: d e\n")))
+
+
+def test_state_effect_can_be_replaced_by_soundtext(monkeypatch):
+    """SoundText (core/_st.py) sostituisce notation._state_effect con una
+    funzione di tre parametri: i brani di prima della 2.12 si aprono lo stesso."""
+    from st_language import notation
+    library = notation._state_effect
+
+    def replaced(tokens, patterns, seen=()):
+        return library(tokens, patterns, seen)
+
+    text = "Pattern %B:\n  8: d\n\nPattern %A:\n  2(%B) { %B ; e }\n\nPiano:\n  %A c\n"
+    expected = st.upgrade_song_text(text)
+    monkeypatch.setattr(notation, "_state_effect", replaced)
+    assert st.upgrade_song_text(text) == expected and "%A 8: c" in expected

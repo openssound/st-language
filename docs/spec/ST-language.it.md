@@ -1633,6 +1633,10 @@ caso.
 
 ## Appendice A: modifiche
 
+**2.14.1** — solo la libreria, il linguaggio non cambia: con la 2.14.0 le
+versioni di SoundText che sostituiscono una funzione interna della libreria
+non aprivano i brani di prima della 2.12 che usano i pattern.
+
 **2.14** — correzioni e importazione, il linguaggio non cambia (nessun file
 ha bisogno di dichiarare `ST: 2.14`):
 

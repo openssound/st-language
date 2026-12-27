@@ -2494,8 +2494,8 @@ def _is_stateless(tok: str) -> bool:
     return tok in (BAR_CHECK, "SON", "SOFF") or is_lyric(tok) or any(rx.match(tok) for rx in _STATELESS_RES)
 
 
-def _state_effect(tokens: List[str], patterns: Dict[str, Pattern], seen: Tuple[str, ...] = (),
-                  cache: Optional[dict] = None) -> Tuple[set, dict]:
+def _cached_state_effect(tokens: List[str], patterns: Dict[str, Pattern], seen: Tuple[str, ...] = (),
+                         cache: Optional[dict] = None) -> Tuple[set, dict]:
     """(stati che i token usano prima di scriverli, ultimo token che scrive
     ogni stato) con la regola di prima della 2.12. 'cache': i pattern gia'
     guardati, che si richiamano anche molte volte."""
@@ -2519,15 +2519,15 @@ def _state_effect(tokens: List[str], patterns: Dict[str, Pattern], seen: Tuple[s
             if ref.group(2) not in seen:
                 name = ref.group(2)
                 if name not in cache:
-                    cache[name] = _state_effect(patterns[name].tokens, patterns, seen + (name,), cache)
+                    cache[name] = _cached_state_effect(patterns[name].tokens, patterns, seen + (name,), cache)
                 inner_reads, inner_sets = cache[name]
                 read(inner_reads)
                 sets.update(inner_sets)
         elif voices:
             for voice in split_voices(voices.group(1)):
-                read(_state_effect(tokenize(voice), patterns, seen, cache)[0])
+                read(_cached_state_effect(tokenize(voice), patterns, seen, cache)[0])
         elif group:
-            inner_reads, inner_sets = _state_effect(tokenize(group.group(2)), patterns, seen, cache)
+            inner_reads, inner_sets = _cached_state_effect(tokenize(group.group(2)), patterns, seen, cache)
             read(inner_reads)
             sets.update(inner_sets)
         elif _is_rest(tok):
@@ -2535,6 +2535,13 @@ def _state_effect(tokens: List[str], patterns: Dict[str, Pattern], seen: Tuple[s
         elif not _is_stateless(tok):
             read(_STATE_SLOTS)
     return reads, sets
+
+
+def _state_effect(tokens: List[str], patterns: Dict[str, Pattern], seen: Tuple[str, ...] = ()) -> Tuple[set, dict]:
+    """_cached_state_effect con una memoria nuova. Tre parametri e nessuna
+    ricorsione da qui: alcune versioni di SoundText la
+    sostituiscono con una loro."""
+    return _cached_state_effect(tokens, patterns, seen)
 
 
 def _upgrade_tokens(text: str, patterns: Dict[str, Pattern], known: dict, close: bool = False) -> str:
